@@ -256,6 +256,10 @@ async function mapaConPunto(lienzo, inicial, movible = true) {
   const marcador = new maps.Marker({
     map: mapa, position: inicial || MAPA_CENTRO, draggable: movible
   });
+  if (movible) {
+    // Tocar el mapa también mueve el punto: arrastrar en el teléfono es incómodo.
+    mapa.addListener('click', (ev) => marcador.setPosition(ev.latLng));
+  }
   return {
     mapa,
     marcar(lat, lng) {
