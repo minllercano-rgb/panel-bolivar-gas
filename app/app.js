@@ -227,9 +227,9 @@ async function cargarFicha() {
 
 async function cargarTarifas() {
   const [cal, tar] = await Promise.all([sb.rpc('fn_app_calibres'), sb.rpc('fn_app_tarifas')]);
-  if (cal.error) { aviso(errorDe(cal.error), true); return; }
+  if (cal.error) aviso(errorDe(cal.error), true);
 
-  estado.calibres = cal.data || [];
+  estado.calibres = cal.error ? [] : (cal.data || []);
   estado.tarifas = tar.error ? [] : (tar.data || []);
 
   const granel = estado.tarifas.find(t => t.tipo === 'granel');
