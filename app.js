@@ -1700,16 +1700,29 @@ async function cerrarGeneral() {
 const REPORTES = {
   ventas: {
     titulo: 'Ventas del período',
-    detalle: 'Todo lo facturado en el rango, con su planta, cliente y monto.',
-    fuente: 'v_ventas_periodo',
-    fecha: 'fecha_negocio',
+    detalle: 'Lo vendido y lo cobrado de cada día, con la forma de pago.',
+    resumenVentas: true,
     columnas: [
-      ['numero', 'Factura'], ['fecha_negocio', 'Fecha', 'fecha'], ['planta', 'Planta'],
-      ['cliente', 'Cliente'], ['segmento', 'Segmento'], ['tipo', 'Tipo'],
-      ['condicion_pago', 'Pago'], ['monto_usd', 'USD', 'money'], ['monto_ves', 'Bs', 'money2'],
-      ['litros', 'Litros', 'litros'], ['estado', 'Estado']
+      ['fecha', 'Fecha', 'fecha'], ['vendido_usd', 'Vendido USD', 'money'],
+      ['vendido_ves', 'Vendido Bs', 'money2'], ['litros', 'Litros', 'litros'],
+      ['contado_usd', 'Contado USD', 'money'], ['credito_usd', 'Crédito USD', 'money'],
+      ['cobrado_efectivo', 'Cobrado efectivo', 'money2'], ['cobrado_transferencia', 'Cobrado transferencia', 'money2'],
+      ['cobrado_pago_movil', 'Cobrado pago móvil', 'money2'], ['cobrado_tarjeta', 'Cobrado tarjeta', 'money2'],
+      ['cobrado_total', 'Total cobrado', 'money2']
     ],
-    sumas: ['monto_usd', 'monto_ves', 'litros']
+    sumas: ['vendido_usd', 'vendido_ves', 'litros', 'contado_usd', 'credito_usd',
+            'cobrado_efectivo', 'cobrado_transferencia', 'cobrado_pago_movil', 'cobrado_tarjeta', 'cobrado_total']
+  },
+  ventas_detalle: {
+    titulo: 'Ventas detalladas',
+    detalle: 'Qué compró cada cliente, línea por línea, con su precio.',
+    detalleVentas: true,
+    columnas: [
+      ['fecha', 'Fecha', 'fecha'], ['factura', 'Factura'], ['planta', 'Planta'], ['cliente', 'Cliente'],
+      ['tipo_venta', 'Tipo'], ['calibre', 'Calibre'], ['cantidad', 'Cantidad', 'entero'],
+      ['litros', 'Litros', 'litros'], ['precio', 'Precio USD', 'money'], ['subtotal', 'Subtotal USD', 'money']
+    ],
+    sumas: ['litros', 'subtotal']
   },
   kardex: {
     titulo: 'Kardex y movimientos del tanque',
@@ -1838,7 +1851,15 @@ async function cargarReporte(clave) {
   let filas = [];
   let error = null;
 
-  if (r.clientes) {
+  if (r.resumenVentas) {
+    const res = await resumenVentasDelPeriodo(desde, hasta);
+    filas = res.data || [];
+    error = res.error;
+  } else if (r.detalleVentas) {
+    const res = await cargarDetalleVentas(desde, hasta);
+    filas = res.data || [];
+    error = res.error;
+  } else if (r.clientes) {
     const [resCli, resCxc, resVen] = await Promise.all([
       sb.from('cliente').select('id, codigo, nombre, rif, cedula, telefono, limite_credito_usd, segmento:segmento_id(nombre), planta:planta_id(nombre)').order('nombre'),
       sb.from('cuenta_por_cobrar').select('cliente_id, saldo_usd').in('estado', ['pendiente', 'parcial']),
@@ -2036,12 +2057,86 @@ async function traerTodo(construir, tope = 20000) {
   return { data: filas, error: null };
 }
 
+async function resumenVentasDelPeriodo(desde, hasta) {
+  const [resVen, resPag] = await Promise.all([
+    traerPorDias('v_ventas_periodo', 'fecha_negocio', desde, hasta),
+    traerPorDias('pago', 'fecha_negocio', desde, hasta)
+  ]);
+  if (resVen.error) return { data: [], error: resVen.error };
+  if (resPag.error) return { data: [], error: resPag.error };
+
+  const dias = new Map();
+  const dia = (f) => {
+    const clave = String(f).slice(0, 10);
+    if (!dias.has(clave)) dias.set(clave, {
+      fecha: clave, vendido_usd: 0, vendido_ves: 0, litros: 0, contado_usd: 0, credito_usd: 0,
+      cobrado_efectivo: 0, cobrado_transferencia: 0, cobrado_pago_movil: 0, cobrado_tarjeta: 0, cobrado_total: 0
+    });
+    return dias.get(clave);
+  };
+
+  (resVen.data || []).forEach(v => {
+    if (v.estado && v.estado !== 'emitida') return;
+    const d = dia(v.fecha_negocio);
+    d.vendido_usd += Number(v.monto_usd || 0);
+    d.vendido_ves += Number(v.monto_ves || 0);
+    d.litros += Number(v.litros || 0);
+    if (v.condicion_pago === 'credito') d.credito_usd += Number(v.monto_usd || 0);
+    else d.contado_usd += Number(v.monto_usd || 0);
+  });
+
+  (resPag.data || []).forEach(p => {
+    if (p.estado && p.estado !== 'activo') return;
+    const d = dia(p.fecha_negocio);
+    const monto = Number(p.monto_ves || 0);
+    if (p.metodo === 'efectivo') d.cobrado_efectivo += monto;
+    else if (p.metodo === 'transferencia') d.cobrado_transferencia += monto;
+    else if (p.metodo === 'pago_movil') d.cobrado_pago_movil += monto;
+    else if (p.metodo === 'tarjeta') d.cobrado_tarjeta += monto;
+    if (p.metodo !== 'credito') d.cobrado_total += monto;
+  });
+
+  return { data: Array.from(dias.values()).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))), error: null };
+}
+
+async function cargarDetalleVentas(desde, hasta) {
+  const [{ data: calibres }] = await Promise.all([sb.from('calibre').select('id, nombre')]);
+  const nombreCalibre = new Map((calibres || []).map(c => [c.id, c.nombre]));
+  const filas = [];
+  let salto = 0;
+  for (;;) {
+    const { data, error } = await sb.from('venta_detalle')
+      .select('linea, tipo, cantidad, litros, precio_unitario_usd, subtotal_usd, calibre_id, venta:venta_id!inner(numero_visible, fecha_negocio, cliente:cliente_id(nombre), planta:planta_id(nombre))')
+      .gte('venta.fecha_negocio', desde)
+      .lte('venta.fecha_negocio', hasta)
+      .order('venta(fecha_negocio)', { ascending: false })
+      .range(salto, salto + PAGINA_API - 1);
+    if (error) return { data: filas, error };
+    const lote = data || [];
+    lote.forEach(d => filas.push({
+      fecha: d.venta ? d.venta.fecha_negocio : null,
+      factura: d.venta ? d.venta.numero_visible : '—',
+      planta: d.venta && d.venta.planta ? d.venta.planta.nombre : '—',
+      cliente: d.venta && d.venta.cliente ? d.venta.cliente.nombre : '—',
+      tipo_venta: d.tipo,
+      calibre: d.calibre_id ? (nombreCalibre.get(d.calibre_id) || '—') : 'Granel',
+      cantidad: d.cantidad,
+      litros: d.litros,
+      precio: d.precio_unitario_usd,
+      subtotal: d.subtotal_usd
+    }));
+    if (lote.length < PAGINA_API) break;
+    salto += PAGINA_API;
+  }
+  return { data: filas, error: null };
+}
+
 function isoDe(fecha) {
   const d = new Date(fecha);
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
-function exportarReporte() {
+async function exportarReporte() {
   const filas = estado.reporteFilas || [];
   const meta = estado.reporteMeta;
   if (!meta || !filas.length) { toast('No hay filas para exportar.', 'err'); return; }
@@ -2073,6 +2168,38 @@ function exportarReporte() {
 
   const libro = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(libro, hoja, meta.titulo.slice(0, 28));
+
+  // Ventas: el libro lleva siempre las dos hojas, General y Detalle
+  if (meta.clave === 'ventas' || meta.clave === 'ventas_detalle') {
+    const desde = $('#rep-desde').value || meta.desde;
+    const hasta = $('#rep-hasta').value || meta.hasta;
+    const [resumen, detalle] = await Promise.all([
+      resumenVentasDelPeriodo(desde, hasta),
+      cargarDetalleVentas(desde, hasta)
+    ]);
+    const hojaDe = (config, datos) => {
+      const aoa = [config.columnas.map(c => c[1])];
+      datos.forEach(f => aoa.push(config.columnas.map(([k, , tipo]) => {
+        const v = f[k];
+        if (v === null || v === undefined || v === '') return null;
+        if (tipo === 'fecha') {
+          const dt = new Date(String(v).length <= 10 ? v + 'T12:00:00' : v);
+          return isNaN(dt) ? String(v) : dt;
+        }
+        if (tipo && tipo !== 'movimiento') return Number(v);
+        return String(v);
+      })));
+      return XLSX.utils.aoa_to_sheet(aoa);
+    };
+    const general = hojaDe(REPORTES.ventas, resumen.data || []);
+    const detalleHoja = hojaDe(REPORTES.ventas_detalle, detalle.data || []);
+    const libroVentas = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libroVentas, general, 'General');
+    XLSX.utils.book_append_sheet(libroVentas, detalleHoja, 'Detalle');
+    XLSX.writeFile(libroVentas, 'reporte-ventas-' + desde + '_' + hasta + '.xlsx');
+    toast('Reporte de ventas exportado (General y Detalle).');
+    return;
+  }
   XLSX.writeFile(libro, 'reporte-' + meta.clave + '-' + meta.desde + '_' + meta.hasta + '.xlsx');
   toast('Reporte exportado.');
 }
