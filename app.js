@@ -1837,7 +1837,7 @@ async function cargarReporte(clave) {
     const [resCli, resCxc, resVen] = await Promise.all([
       sb.from('cliente').select('id, codigo, nombre, rif, cedula, telefono, limite_credito_usd, segmento:segmento_id(nombre), planta:planta_id(nombre)').order('nombre'),
       sb.from('cuenta_por_cobrar').select('cliente_id, saldo_usd').in('estado', ['pendiente', 'parcial']),
-      sb.from('venta').select('id, cliente_id, monto_usd, fecha_negocio').gte('fecha_negocio', desde).lte('fecha_negocio', hasta).limit(5000)
+      traerTodo(() => sb.from('venta').select('id, cliente_id, monto_usd, fecha_negocio').gte('fecha_negocio', desde).lte('fecha_negocio', hasta).order('fecha_negocio'))
     ]);
     error = resCli.error || resCxc.error || resVen.error;
     if (!error) {
@@ -1914,10 +1914,9 @@ async function cargarReporte(clave) {
     filas = res.data || [];
     error = res.error;
   } else {
-    const res = await sb.from(r.fuente).select('*')
+    const res = await traerTodo(() => sb.from(r.fuente).select('*')
       .gte(r.fecha, desde).lte(r.fecha, hasta)
-      .order(r.fecha, { ascending: false })
-      .limit(500);
+      .order(r.fecha, { ascending: false }));
     filas = res.data || [];
     error = res.error;
   }
@@ -1992,6 +1991,20 @@ async function cargarReporte(clave) {
       });
     });
   }
+}
+
+async function traerTodo(construir, tope = 20000) {
+  const filas = [];
+  let desde = 0;
+  while (filas.length < tope) {
+    const { data, error } = await construir().range(desde, desde + 999);
+    if (error) return { data: filas, error };
+    const lote = data || [];
+    filas.push(...lote);
+    if (lote.length < 1000) break;
+    desde += 1000;
+  }
+  return { data: filas, error: null };
 }
 
 function isoDe(fecha) {
