@@ -174,6 +174,8 @@ async function cargarCatalogos() {
 
 function pintarVista() {
   if (estado.vista === 'usuarios') pintarUsuarios();
+  else if (estado.vista === 'plantas') pintarPlantas();
+  else if (estado.vista === 'tarifas') pintarTarifas();
 }
 
 function avisoSinPerfil() {
@@ -294,6 +296,252 @@ function escapar(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
+}
+
+
+/* ------------------------------------------------------- plantas y tanques */
+
+const TIPO_MOVIMIENTO = {
+  ingreso_cisterna: 'Ingreso de cisterna',
+  llenado: 'Llenado de envases',
+  venta_granel: 'Venta a granel',
+  ajuste_volumetrico: 'Ajuste de inventario'
+};
+
+function fmtNum(n, dec = 2) {
+  if (n === null || n === undefined || n === '') return '—';
+  return Number(n).toLocaleString('es-VE', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
+
+function fmtFecha(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d)) return '—';
+  return d.toLocaleString('es-VE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function fmtFechaCorta(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso.length <= 10 ? iso + 'T12:00:00' : iso);
+  if (isNaN(d)) return '—';
+  return d.toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+function pintarPlantas() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Plantas y tanques</h1>
+        <p>Gas disponible en el tanque de cada planta y el kardex de sus movimientos.</p>
+      </div>
+    </div>
+    ${avisoSinPerfil()}
+    <div id="tarjetas-tanques" class="grid-tanques">
+      <div class="card skel">Cargando tanques…</div>
+    </div>
+    <div class="card" id="panel-kardex" style="margin-top:18px">
+      <div class="skel">Cargando kardex…</div>
+    </div>`;
+  cargarPlantas();
+}
+
+async function cargarPlantas() {
+  const cont = $('#tarjetas-tanques');
+  const { data, error } = await sb.from('v_tanque_nivel').select('*').order('planta');
+
+  if (error) {
+    cont.innerHTML = `<div class="card empty">No se pudieron cargar los tanques.<br><small>${traducirError(error)}</small></div>`;
+    $('#panel-kardex').innerHTML = '';
+    return;
+  }
+  estado.tanques = data || [];
+
+  if (!estado.tanques.length) {
+    cont.innerHTML = `<div class="card empty">No hay tanques visibles para tu usuario.</div>`;
+    $('#panel-kardex').innerHTML = '';
+    return;
+  }
+
+  cont.innerHTML = estado.tanques.map(t => {
+    const pct = Number(t.ocupacion_pct || 0);
+    return `<div class="card tanque-card">
+      <div class="tanque-top">
+        <div>
+          <div class="tanque-planta">${escapar(t.planta)}</div>
+          <div class="tanque-codigo">${escapar(t.tanque)}</div>
+        </div>
+        <span class="badge neutral">${pct.toFixed(0)}%</span>
+      </div>
+      <div class="tanque-nivel">${fmtNum(t.nivel_litros, 0)} <span>L</span></div>
+      <div class="tanque-sub">${fmtNum(t.nivel_galones, 0)} gal · capacidad ${fmtNum(t.capacidad_litros, 0)} L</div>
+      <div class="barra"><div style="width:${Math.max(0, Math.min(100, pct))}%"></div></div>
+      <button class="btn btn-outline btn-sm tanque-btn" data-planta="${t.planta_id}" data-nombre="${escapar(t.planta)}">Ver kardex</button>
+    </div>`;
+  }).join('');
+
+  cont.querySelectorAll('button[data-planta]').forEach(b => {
+    b.addEventListener('click', () => {
+      estado.plantaKardex = b.dataset.planta;
+      estado.plantaKardexNombre = b.dataset.nombre;
+      cargarKardex();
+    });
+  });
+
+  estado.plantaKardex = estado.tanques[0].planta_id;
+  estado.plantaKardexNombre = estado.tanques[0].planta;
+  cargarKardex();
+}
+
+async function cargarKardex() {
+  const cont = $('#panel-kardex');
+  if (!cont) return;
+
+  const selector = `<div class="kardex-head">
+      <div>
+        <h2>Kardex del tanque</h2>
+        <p>${escapar(estado.plantaKardexNombre || '')}</p>
+      </div>
+      <select id="sel-planta-kardex" aria-label="Planta">
+        ${estado.tanques.map(t => `<option value="${t.planta_id}" ${t.planta_id === estado.plantaKardex ? 'selected' : ''}>${escapar(t.planta)}</option>`).join('')}
+      </select>
+    </div>`;
+
+  cont.innerHTML = selector + `<div class="skel">Cargando movimientos…</div>`;
+
+  const { data, error } = await sb
+    .from('kardex_tanque')
+    .select('id, tipo, litros, saldo_litros, fecha, fecha_negocio, motivo, usuario:usuario_id(nombre)')
+    .eq('planta_id', estado.plantaKardex)
+    .order('fecha', { ascending: false })
+    .limit(50);
+
+  const sel = $('#sel-planta-kardex');
+  if (sel) sel.addEventListener('change', (e) => {
+    estado.plantaKardex = e.target.value;
+    const t = estado.tanques.find(x => x.planta_id === e.target.value);
+    estado.plantaKardexNombre = t ? t.planta : '';
+    cargarKardex();
+  });
+
+  if (error) {
+    cont.innerHTML = selector + `<div class="empty">No se pudo cargar el kardex.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+
+  if (!data || !data.length) {
+    cont.innerHTML = selector + `<div class="empty">Este tanque todavía no tiene movimientos.</div>`;
+    return;
+  }
+
+  const filas = data.map(k => {
+    const litros = Number(k.litros);
+    const signo = litros > 0 ? '+' : '−';
+    const clase = litros > 0 ? 'pos' : 'neg';
+    return `<tr>
+      <td data-label="Fecha">${fmtFecha(k.fecha)}</td>
+      <td data-label="Movimiento"><span class="mov">${escapar(TIPO_MOVIMIENTO[k.tipo] || k.tipo)}</span></td>
+      <td data-label="Litros" class="${clase}">${signo}${fmtNum(Math.abs(litros), 3)} L</td>
+      <td data-label="Saldo">${fmtNum(k.saldo_litros, 3)} L</td>
+      <td data-label="Motivo">${escapar(k.motivo || '—')}</td>
+      <td data-label="Registró">${escapar(k.usuario ? k.usuario.nombre : '—')}</td>
+    </tr>`;
+  }).join('');
+
+  cont.innerHTML = selector + `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Fecha</th><th>Movimiento</th><th>Litros</th><th>Saldo</th><th>Motivo</th><th>Registró</th></tr></thead>
+        <tbody>${filas}</tbody>
+      </table>
+    </div>
+    <p class="hint" style="padding:12px 16px 16px">Últimos ${data.length} ${data.length === 1 ? 'movimiento' : 'movimientos'} del tanque, del más nuevo al más viejo.</p>`;
+}
+
+/* ------------------------------------------------------------------ tarifas */
+
+function pintarTarifas() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Tarifas</h1>
+        <p>Precios vigentes de llenado por calibre y de venta a granel, en dólares.</p>
+      </div>
+    </div>
+    ${avisoSinPerfil()}
+    <div class="card" id="tarifas-llenado"><div class="skel">Cargando tarifas…</div></div>
+    <div class="card" id="tarifas-granel" style="margin-top:18px"><div class="skel">Cargando tarifas…</div></div>
+    <p class="hint" id="tarifa-tasa" style="margin-top:14px"></p>`;
+  cargarTarifas();
+}
+
+async function cargarTarifas() {
+  const [ll, gr, ta] = await Promise.all([
+    sb.from('tarifa_llenado')
+      .select('precio_usd, vigente_desde, vigente_hasta, calibre:calibre_id(codigo, kg, orden), segmento:segmento_id(codigo, nombre)'),
+    sb.from('tarifa_granel')
+      .select('precio_usd_litro, vigente_desde, vigente_hasta, segmento:segmento_id(codigo, nombre)'),
+    sb.from('tasa_cambio').select('fecha, ves_por_usd, fuente').order('fecha', { ascending: false }).limit(1)
+  ]);
+
+  // ---- llenado: matriz calibre x segmento
+  const cLlenado = $('#tarifas-llenado');
+  if (ll.error) {
+    cLlenado.innerHTML = `<div class="empty">No se pudieron cargar las tarifas de llenado.<br><small>${traducirError(ll.error)}</small></div>`;
+  } else {
+    const filas = ll.data || [];
+    const calibres = [...new Map(filas.map(f => [f.calibre && f.calibre.codigo, f.calibre]).filter(([k]) => k)).values()]
+      .sort((a, b) => Number(a.orden) - Number(b.orden));
+    const segmentos = [...new Map(filas.map(f => [f.segmento && f.segmento.codigo, f.segmento]).filter(([k]) => k)).values()]
+      .sort((a, b) => String(a.codigo).localeCompare(String(b.codigo)));
+
+    const buscar = (cal, seg) => filas.find(f => f.calibre && f.segmento && f.calibre.codigo === cal && f.segmento.codigo === seg);
+
+    const cabecera = `<tr><th>Calibre</th>${segmentos.map(s => `<th>${escapar(s.nombre)}</th>`).join('')}</tr>`;
+    const cuerpo = calibres.map(c => `<tr>
+        <td class="cell-main"><strong>${escapar(c.codigo)}</strong> <span class="cell-mail">${fmtNum(c.kg, 0)} kg</span></td>
+        ${segmentos.map(s => {
+          const f = buscar(c.codigo, s.codigo);
+          return `<td data-label="${escapar(s.nombre)}">${f ? '$ ' + fmtNum(f.precio_usd, 2) : '<span class="cell-mail">Sin tarifa</span>'}</td>`;
+        }).join('')}
+      </tr>`).join('');
+
+    const desde = filas.map(f => f.vigente_desde).filter(Boolean).sort().pop();
+
+    cLlenado.innerHTML = `
+      <div class="kardex-head"><div><h2>Llenado por cilindro</h2>
+        <p>Precio en USD por cada llenado, según calibre y segmento.</p></div></div>
+      <div class="table-wrap"><table>
+        <thead>${cabecera}</thead><tbody>${cuerpo}</tbody>
+      </table></div>
+      <p class="hint" style="padding:12px 16px 16px">Vigentes desde ${desde ? fmtFechaCorta(desde) : '—'}.</p>`;
+  }
+
+  // ---- granel
+  const cGranel = $('#tarifas-granel');
+  if (gr.error) {
+    cGranel.innerHTML = `<div class="empty">No se pudieron cargar las tarifas de granel.<br><small>${traducirError(gr.error)}</small></div>`;
+  } else {
+    const filas = (gr.data || []).sort((a, b) => String(a.segmento && a.segmento.codigo).localeCompare(String(b.segmento && b.segmento.codigo)));
+    const cuerpo = filas.map(f => `<tr>
+        <td class="cell-main"><strong>${escapar(f.segmento ? f.segmento.nombre : '—')}</strong></td>
+        <td data-label="Precio">$ ${fmtNum(f.precio_usd_litro, 4)} <span class="cell-mail">por litro</span></td>
+        <td data-label="Desde">${fmtFechaCorta(f.vigente_desde)}</td>
+      </tr>`).join('');
+    cGranel.innerHTML = `
+      <div class="kardex-head"><div><h2>Venta a granel</h2>
+        <p>Precio en USD por litro, según segmento.</p></div></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Segmento</th><th>Precio</th><th>Vigente desde</th></tr></thead>
+        <tbody>${cuerpo || '<tr><td colspan="3"><span class="cell-mail">Sin tarifas cargadas</span></td></tr>'}</tbody>
+      </table></div>`;
+  }
+
+  // ---- tasa del día, como referencia
+  if (!ta.error && ta.data && ta.data.length) {
+    const t = ta.data[0];
+    $('#tarifa-tasa').textContent =
+      `Tasa con la que se calculan los bolívares: ${fmtNum(t.ves_por_usd, 4)} Bs por dólar (${fmtFechaCorta(t.fecha)}, ${t.fuente}).`;
+  }
 }
 
 /* ----------------------------------------------------------- nuevo usuario */

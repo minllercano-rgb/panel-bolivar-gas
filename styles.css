@@ -188,3 +188,36 @@ tbody tr:hover{background:#fafbfa}
   td.cell-actions{justify-content:flex-end;padding-top:10px}
   td.cell-actions::before{content:none}
 }
+
+/* ---------- plantas y tanques ---------- */
+.grid-tanques{
+  display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+}
+.tanque-card{padding:16px 16px 14px;display:flex;flex-direction:column;gap:2px}
+.tanque-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.tanque-planta{font-weight:700;font-size:15px;line-height:1.25}
+.tanque-codigo{color:var(--muted);font-size:12.5px;margin-top:2px}
+.tanque-nivel{font-size:27px;font-weight:700;letter-spacing:-.5px;margin-top:10px}
+.tanque-nivel span{font-size:15px;font-weight:600;color:var(--muted)}
+.tanque-sub{color:var(--muted);font-size:12.5px;margin-top:2px}
+.barra{height:8px;border-radius:999px;background:#eef1ef;margin:12px 0 12px;overflow:hidden}
+.barra > div{height:100%;background:var(--brand);border-radius:999px}
+.tanque-btn{align-self:flex-start}
+
+.kardex-head{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:16px;border-bottom:1px solid var(--border);flex-wrap:wrap;
+}
+.kardex-head h2{font-size:16px}
+.kardex-head p{color:var(--muted);font-size:13px;margin-top:3px}
+.kardex-head select{max-width:260px}
+
+td.pos{color:#15803d;font-weight:600;white-space:nowrap}
+td.neg{color:var(--danger);font-weight:600;white-space:nowrap}
+.mov{font-weight:600}
+
+@media (max-width:820px){
+  .tanque-nivel{font-size:24px}
+  .kardex-head{padding:14px}
+  .kardex-head select{max-width:100%;width:100%}
+}
