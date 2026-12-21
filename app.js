@@ -199,17 +199,19 @@ function conectarAccionesFijas() {
 }
 
 async function cargarCatalogos() {
-  const [{ data: roles }, { data: plantas }, { data: segmentos }, { data: calibres }, { data: granel }] = await Promise.all([
+  const [{ data: roles }, { data: plantas }, { data: segmentos }, { data: calibres }, { data: granel }, { data: prestadores }] = await Promise.all([
     sb.from('rol').select('id, codigo, nombre, solo_lectura').order('nombre'),
     sb.from('planta').select('id, codigo, nombre').order('nombre'),
     sb.from('segmento').select('id, codigo, nombre').order('codigo'),
     sb.from('calibre').select('id, codigo, nombre, kg, litros, orden').eq('activo', true).order('orden'),
-    sb.from('tarifa_granel').select('segmento_id, precio_usd_litro').is('vigente_hasta', null)
+    sb.from('tarifa_granel').select('segmento_id, precio_usd_litro').is('vigente_hasta', null),
+    sb.from('prestador').select('id, nombre, tipo').order('nombre')
   ]);
   estado.catalogoRoles = roles || [];
   estado.plantas = plantas || [];
   estado.segmentos = segmentos || [];
   estado.calibres = calibres || [];
+  estado.prestadores = prestadores || [];
   estado.tarifaGranel = {};
   (granel || []).forEach(g => { estado.tarifaGranel[g.segmento_id] = Number(g.precio_usd_litro); });
 }
@@ -223,6 +225,7 @@ function pintarVista() {
   else if (estado.vista === 'tarifas') pintarTarifas();
   else if (estado.vista === 'clientes') pintarClientes();
   else if (estado.vista === 'pedidos') pintarPedidos();
+  else if (estado.vista === 'choferes') pintarChoferes();
   else if (estado.vista === 'despachos') pintarDespachos();
   else if (estado.vista === 'ventas') pintarVentas();
   else if (estado.vista === 'cobros') pintarCobros();
@@ -2999,5 +3002,231 @@ async function rechazarCliente(clienteId) {
   toast('Registro rechazado. El cliente verá el motivo.');
   cargarPendientes();
   cargarClientes();
+}
+
+/* ------------------------------------------------------------------ choferes
+   El chofer necesita su acceso para entrar a la app: cédula y clave. El
+   acceso lo crea la función de servidor acceso-chofer con la sesión de quien
+   está en el panel, y la base decide si puede (administrador general). */
+
+const FUNCION_ACCESO_CHOFER = 'acceso-chofer';
+
+async function pintarChoferes() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Choferes</h1>
+        <p>Quiénes reparten y con qué acceso entran a su app.</p>
+      </div>
+      <div class="spacer"></div>
+      ${estado.esAdmin ? '<button class="btn btn-primary" id="btn-nuevo-chofer">Nuevo chofer</button>' : ''}
+    </div>
+    ${avisoSinPerfil()}
+    <div class="card" id="lista-choferes"><div class="skel">Cargando choferes…</div></div>`;
+
+  if (estado.esAdmin) $('#btn-nuevo-chofer').addEventListener('click', abrirModalChofer);
+  await cargarChoferes();
+}
+
+async function cargarChoferes() {
+  const cont = $('#lista-choferes');
+  if (!cont) return;
+
+  const { data, error } = await sb
+    .from('chofer')
+    .select('id, nombre, cedula, telefono, comision_pct, activo, acceso_auth_id, prestador:prestador_id(nombre)')
+    .order('nombre');
+
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar los choferes.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+
+  estado.choferes = data || [];
+
+  if (!estado.choferes.length) {
+    cont.innerHTML = '<div class="empty">Todavía no hay choferes cargados.</div>';
+    return;
+  }
+
+  const filas = estado.choferes.map(c => {
+    const acceso = c.acceso_auth_id
+      ? '<span class="badge">Con acceso</span>'
+      : '<span class="badge neutral">Sin acceso</span>';
+    const acciones = estado.esAdmin
+      ? `${!c.acceso_auth_id && c.activo ? `<button class="btn btn-sm btn-primary" data-acceso="${c.id}">Crear acceso</button>` : ''}
+         <button class="btn btn-sm ${c.activo ? 'btn-danger' : 'btn-outline'}" data-estado="${c.id}">${c.activo ? 'Desactivar' : 'Activar'}</button>`
+      : '';
+    return `<tr>
+      <td class="cell-main" data-label="Chofer">
+        <div class="cell-name">${escapar(c.nombre)}</div>
+        <div class="cell-mail">${escapar(c.cedula || 'sin cédula')}</div>
+      </td>
+      <td data-label="Teléfono">${escapar(c.telefono || '—')}</td>
+      <td data-label="Prestador">${escapar(c.prestador ? c.prestador.nombre : '—')}</td>
+      <td data-label="Comisión">${fmtNum(c.comision_pct, 0)}%</td>
+      <td data-label="Acceso">${acceso}</td>
+      <td data-label="Estado"><span class="badge ${c.activo ? '' : 'off'}">${c.activo ? 'Activo' : 'Inactivo'}</span></td>
+      <td class="cell-actions" data-label="Acciones"><div class="acciones">${acciones}</div></td>
+    </tr>`;
+  }).join('');
+
+  cont.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Chofer</th><th>Teléfono</th><th>Prestador</th><th>Comisión</th><th>Acceso</th><th>Estado</th><th class="th-acciones">Acciones</th></tr></thead>
+        <tbody>${filas}</tbody>
+      </table>
+    </div>
+    <p class="hint" style="padding:12px 16px 16px">${estado.choferes.length} choferes. El acceso se crea con la cédula y la clave que se le entrega al chofer.</p>`;
+
+  cont.querySelectorAll('button[data-acceso]').forEach(b =>
+    b.addEventListener('click', () => abrirAccesoChofer(b.dataset.acceso)));
+  cont.querySelectorAll('button[data-estado]').forEach(b =>
+    b.addEventListener('click', () => cambiarEstadoChofer(b.dataset.estado)));
+}
+
+function abrirModalChofer() {
+  const prestadores = estado.prestadores || [];
+  const dlg = document.createElement('dialog');
+  dlg.className = 'modal';
+  dlg.innerHTML = `
+    <form method="dialog" class="modal-card">
+      <div class="modal-head"><h2>Nuevo chofer</h2></div>
+      <div class="modal-body">
+        <label for="ch-nombre">Nombre y apellido</label>
+        <input id="ch-nombre" type="text" placeholder="Ej. Luis Pérez" required>
+
+        <label for="ch-cedula">Cédula</label>
+        <input id="ch-cedula" type="text" placeholder="V-12345678" required>
+
+        <label for="ch-telefono">Teléfono</label>
+        <input id="ch-telefono" type="tel" placeholder="0414-1234567">
+
+        <label for="ch-prestador">Prestador</label>
+        <select id="ch-prestador">
+          ${prestadores.map(p => `<option value="${p.id}">${escapar(p.nombre)}${p.tipo === 'propio' ? ' (flota propia)' : ''}</option>`).join('')}
+        </select>
+
+        <label for="ch-comision">Comisión (%)</label>
+        <input id="ch-comision" type="number" min="0" max="100" step="0.01" value="0">
+
+        <p id="ch-error" class="error" role="alert" hidden></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-cerrar>Cancelar</button>
+        <button type="button" class="btn btn-primary" id="ch-guardar">Guardar chofer</button>
+      </div>
+    </form>`;
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  dlg.querySelector('[data-cerrar]').addEventListener('click', () => dlg.remove());
+
+  dlg.querySelector('#ch-guardar').addEventListener('click', async () => {
+    const btn = dlg.querySelector('#ch-guardar');
+    const err = dlg.querySelector('#ch-error');
+    err.hidden = true;
+
+    const nombre = dlg.querySelector('#ch-nombre').value.trim();
+    const cedula = dlg.querySelector('#ch-cedula').value.trim();
+    const telefono = dlg.querySelector('#ch-telefono').value.trim();
+    const prestador = dlg.querySelector('#ch-prestador').value;
+    const comision = Number(dlg.querySelector('#ch-comision').value || 0);
+
+    if (nombre.length < 3) { err.textContent = 'Falta el nombre.'; err.hidden = false; return; }
+    if (cedula.replace(/\D/g, '').length < 6) { err.textContent = 'La cédula no es válida.'; err.hidden = false; return; }
+
+    btn.disabled = true; btn.textContent = 'Guardando…';
+
+    const { error } = await sb.from('chofer').insert({
+      nombre, cedula, telefono: telefono || null, prestador_id: prestador || null, comision_pct: comision, activo: true
+    });
+
+    btn.disabled = false; btn.textContent = 'Guardar chofer';
+
+    if (error) { err.textContent = traducirError(error); err.hidden = false; return; }
+
+    dlg.remove();
+    toast('Chofer guardado. Ahora crea su acceso.');
+    cargarChoferes();
+  });
+}
+
+function abrirAccesoChofer(choferId) {
+  const c = (estado.choferes || []).find(x => x.id === choferId);
+  if (!c) return;
+
+  const dlg = document.createElement('dialog');
+  dlg.className = 'modal';
+  dlg.innerHTML = `
+    <form method="dialog" class="modal-card">
+      <div class="modal-head"><h2>Acceso de ${escapar(c.nombre)}</h2></div>
+      <div class="modal-body">
+        <p class="hint" style="margin:0 0 12px">Entra a la app del chofer con su cédula (${escapar(c.cedula || '—')}) y esta clave.</p>
+        <label for="ac-clave">Clave</label>
+        <input id="ac-clave" type="text" placeholder="Mínimo 6 caracteres" minlength="6" required>
+        <p class="hint">Dásela al chofer. Se la puedes cambiar después creando el acceso de nuevo.</p>
+        <p id="ac-error" class="error" role="alert" hidden></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-cerrar>Cancelar</button>
+        <button type="button" class="btn btn-primary" id="ac-crear">Crear acceso</button>
+      </div>
+    </form>`;
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  dlg.querySelector('[data-cerrar]').addEventListener('click', () => dlg.remove());
+
+  dlg.querySelector('#ac-crear').addEventListener('click', async () => {
+    const btn = dlg.querySelector('#ac-crear');
+    const err = dlg.querySelector('#ac-error');
+    err.hidden = true;
+
+    const clave = dlg.querySelector('#ac-clave').value;
+    if (clave.length < 6) { err.textContent = 'La clave necesita al menos 6 caracteres.'; err.hidden = false; return; }
+
+    btn.disabled = true; btn.textContent = 'Creando…';
+
+    const { data: sesion } = await sb.auth.getSession();
+    const token = sesion && sesion.session ? sesion.session.access_token : null;
+    if (!token) { err.textContent = 'Tu sesión se venció. Entra de nuevo.'; err.hidden = false; btn.disabled = false; btn.textContent = 'Crear acceso'; return; }
+
+    try {
+      const resp = await fetch(`${CONFIG.url}/functions/v1/${FUNCION_ACCESO_CHOFER}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: CONFIG.key,
+          Authorization: 'Bearer ' + token
+        },
+        body: JSON.stringify({ chofer_id: choferId, clave })
+      });
+      const cuerpo = await resp.json().catch(() => ({}));
+      if (!resp.ok || cuerpo.error) {
+        err.textContent = cuerpo.error || 'No se pudo crear el acceso.';
+        err.hidden = false;
+        btn.disabled = false; btn.textContent = 'Crear acceso';
+        return;
+      }
+      dlg.remove();
+      toast('Acceso creado. El chofer ya puede entrar con su cédula.');
+      cargarChoferes();
+    } catch (e2) {
+      err.textContent = 'No se pudo crear el acceso. Revisa la conexión.';
+      err.hidden = false;
+      btn.disabled = false; btn.textContent = 'Crear acceso';
+    }
+  });
+}
+
+async function cambiarEstadoChofer(choferId) {
+  const c = (estado.choferes || []).find(x => x.id === choferId);
+  if (!c) return;
+
+  const { error } = await sb.from('chofer').update({ activo: !c.activo }).eq('id', choferId);
+  if (error) { toast(traducirError(error), 'err'); return; }
+
+  toast(c.activo ? 'Chofer desactivado: no puede entrar a su app.' : 'Chofer activado.');
+  cargarChoferes();
 }
 
