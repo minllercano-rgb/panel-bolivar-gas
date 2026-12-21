@@ -5,7 +5,10 @@
 const CONFIG = {
   url: 'https://vpbbxsawtijryjppcmhw.supabase.co',
   key: 'sb_publishable_QF5CZgIZ6ne7GTN4pHWH5A_hbfQU7TH',
-  funcionRegistro: 'registrar-cliente'
+  funcionRegistro: 'registrar-cliente',
+  // La clave de Google Maps vive aquí y solo aquí. Si queda vacía, la app
+  // funciona igual: la dirección es texto y no se muestra ningún mapa.
+  mapsKey: 'AIzaSyDSeTON_LYLAGyetLPnRMX6Vix8z1FMd5Y'
 };
 
 const sb = window.supabase.createClient(CONFIG.url, CONFIG.key, {
@@ -79,6 +82,7 @@ function ir(vista) {
   }
   if (vista === 'pedidos') cargarPedidos();
   if (vista === 'saldo') cargarSaldo();
+  if (vista === 'recarga' || vista === 'granel') prepararPuntoPedido(vista);
   window.scrollTo(0, 0);
 }
 
@@ -134,7 +138,10 @@ $('#app-salir').onclick = async () => { await sb.auth.signOut(); estado.ficha = 
 
 /* ------------------------------------------------------------ entrada */
 
-$('#ir-registro').onclick = (e) => { e.preventDefault(); $('#re-error').hidden = true; mostrar('v-registro'); };
+$('#ir-registro').onclick = (e) => {
+  e.preventDefault(); $('#re-error').hidden = true; mostrar('v-registro');
+  prepararMapaRegistro();
+};
 $('#reg-volver').onclick = () => mostrar('v-entrada');
 
 $('#form-entrada').onsubmit = async (e) => {
@@ -197,6 +204,11 @@ $('#form-registro').onsubmit = async (e) => {
     }
 
     const { error } = await sb.auth.signInWithPassword({ email: correoDe(documento), password: clave });
+    if (!error && CONFIG.mapsKey && mapaRegistro) {
+      // El punto es opcional: si falla, la cuenta sigue con la dirección escrita.
+      const q = mapaRegistro.punto();
+      await sb.rpc('fn_app_guardar_punto', { p_lat: q.lat, p_lng: q.lng });
+    }
     if (error) {
       err.textContent = 'La cuenta se creó. Entra con tu cédula y tu clave.';
       err.hidden = false;
@@ -209,6 +221,128 @@ $('#form-registro').onsubmit = async (e) => {
     err.textContent = errorDe(e2); err.hidden = false;
   } finally {
     btn.disabled = false; btn.textContent = 'Crear cuenta';
+  }
+};
+
+/* ------------------------------------------------------------ mapas */
+
+const MAPA_CENTRO = { lat: 8.3533, lng: -62.6517 }; // Puerto Ordaz
+let mapasCargados = null;
+
+function cargarMapas() {
+  if (!CONFIG.mapsKey) return Promise.reject(new Error('sin clave'));
+  if (mapasCargados) return mapasCargados;
+  mapasCargados = new Promise((ok, mal) => {
+    window.__bgMapas = () => ok(window.google.maps);
+    const s = document.createElement('script');
+    s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(CONFIG.mapsKey)
+          + '&language=es&region=VE&loading=async&callback=__bgMapas';
+    s.async = true;
+    s.onerror = () => mal(new Error('no cargó'));
+    document.head.appendChild(s);
+  });
+  return mapasCargados;
+}
+
+// Mapa con un punto que el cliente puede mover.
+async function mapaConPunto(lienzo, inicial, movible = true) {
+  const maps = await cargarMapas();
+  const mapa = new maps.Map(lienzo, {
+    center: inicial || MAPA_CENTRO,
+    zoom: inicial ? 16 : 13,
+    mapTypeControl: false, streetViewControl: false, fullscreenControl: false,
+    clickableIcons: false
+  });
+  const marcador = new maps.Marker({
+    map: mapa, position: inicial || MAPA_CENTRO, draggable: movible
+  });
+  return {
+    mapa,
+    marcar(lat, lng) {
+      marcador.setPosition({ lat, lng });
+      mapa.setCenter({ lat, lng });
+      mapa.setZoom(16);
+    },
+    punto() {
+      const q = marcador.getPosition();
+      return { lat: q.lat(), lng: q.lng() };
+    }
+  };
+}
+
+async function ubicarPorDireccion(texto) {
+  const maps = await cargarMapas();
+  const geo = new maps.Geocoder();
+  const r = await geo.geocode({ address: texto, region: 'VE' });
+  if (!r || !r.length) throw new Error('No encontramos esa dirección.');
+  const u = r[0].geometry.location;
+  return { lat: u.lat(), lng: u.lng() };
+}
+
+/* --- punto en el registro --- */
+let mapaRegistro = null;
+let puntoRegistro = null;
+
+async function prepararMapaRegistro() {
+  const caja = $('#re-mapa');
+  if (!CONFIG.mapsKey) { caja.hidden = true; return; }
+  caja.hidden = false;
+  if (mapaRegistro) return;
+  try {
+    mapaRegistro = await mapaConPunto($('#re-mapa-lienzo'), null);
+  } catch (e) {
+    caja.hidden = true;
+  }
+}
+
+$('#re-mapa-ubicar').onclick = async () => {
+  const texto = $('#re-dir').value.trim();
+  if (texto.length < 5) { aviso('Escribe primero la dirección.', true); return; }
+  try {
+    const q = await ubicarPorDireccion(texto);
+    if (!mapaRegistro) mapaRegistro = await mapaConPunto($('#re-mapa-lienzo'), q);
+    mapaRegistro.marcar(q.lat, q.lng);
+  } catch (e) {
+    aviso('No pudimos ubicar la dirección. Puedes mover el punto a mano.', true);
+  }
+};
+
+/* --- punto en el pedido --- */
+let mapaPunto = null;
+let puntoPedido = null;
+
+async function prepararPuntoPedido(pagina) {
+  const card = $('#punto-card');
+  const destino = $('#p-' + pagina);
+  if (destino && card.parentElement !== destino) destino.insertBefore(card, destino.firstChild);
+
+  if (!CONFIG.mapsKey) { card.hidden = true; return; }
+  card.hidden = false;
+  const ficha = estado.ficha || {};
+  const inicial = puntoPedido
+    || (ficha.latitud != null && ficha.longitud != null
+        ? { lat: Number(ficha.latitud), lng: Number(ficha.longitud) } : null);
+  $('#punto-dir').textContent = ficha.direccion || 'Sin dirección en la ficha.';
+  try {
+    if (!mapaPunto) mapaPunto = await mapaConPunto($('#punto-lienzo'), inicial);
+    else if (inicial) mapaPunto.marcar(inicial.lat, inicial.lng);
+    puntoPedido = mapaPunto.punto();
+  } catch (e) {
+    card.hidden = true;
+  }
+}
+
+$('#punto-ubicar').onclick = async () => {
+  const ficha = estado.ficha || {};
+  const texto = ficha.direccion || '';
+  if (texto.length < 5) { aviso('La ficha no tiene dirección escrita.', true); return; }
+  try {
+    const q = await ubicarPorDireccion(texto);
+    if (!mapaPunto) mapaPunto = await mapaConPunto($('#punto-lienzo'), q);
+    mapaPunto.marcar(q.lat, q.lng);
+    puntoPedido = mapaPunto.punto();
+  } catch (e) {
+    aviso('No pudimos ubicar la dirección. Puedes mover el punto a mano.', true);
   }
 };
 
@@ -301,6 +435,13 @@ async function pedir(lineas, metodo, cajaError, btn, texto) {
   if (error) { err.textContent = errorDe(error); err.hidden = false; return; }
 
   const p = data[0];
+
+  // El punto es opcional: sin mapa o sin punto, el pedido queda con la dirección.
+  const q = mapaPunto ? mapaPunto.punto() : puntoPedido;
+  if (q && q.lat != null) {
+    await sb.rpc('fn_app_pedido_punto', { p_pedido_id: p.pedido_id, p_lat: q.lat, p_lng: q.lng });
+  }
+
   aviso(`Pedido ${p.numero_visible} enviado · ${plata(p.monto_usd)} USD`);
   estado.cantidades = {};
   for (const k of Object.keys(estado.cantidades)) estado.cantidades[k] = 0;

@@ -213,3 +213,9 @@ input:focus,select:focus{outline:2px solid var(--brand-soft);border-color:var(--
   .app{padding-bottom:0}
   .tabs{position:sticky;max-width:520px;margin:0 auto;left:auto;right:auto}
 }
+
+/* ---------------- mapas (solo si hay clave) ---------------- */
+.mapa{display:flex;flex-direction:column;gap:8px}
+.mapa-lienzo{height:180px;border-radius:12px;overflow:hidden;background:var(--brand-soft);border:1px solid var(--border)}
+#punto-card .mapa-lienzo{height:150px}
+#punto-card .ayuda{margin:0}

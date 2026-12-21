@@ -8,7 +8,10 @@
 
 const CONFIG = {
   url: 'https://vpbbxsawtijryjppcmhw.supabase.co',
-  key: 'sb_publishable_QF5CZgIZ6ne7GTN4pHWH5A_hbfQU7TH'
+  key: 'sb_publishable_QF5CZgIZ6ne7GTN4pHWH5A_hbfQU7TH',
+  // La clave de Google Maps vive aquí y solo aquí. Si queda vacía, el chofer
+  // igual ve la dirección escrita y puede abrir la ruta con el botón.
+  mapsKey: 'AIzaSyDSeTON_LYLAGyetLPnRMX6Vix8z1FMd5Y'
 };
 
 const sb = window.supabase.createClient(CONFIG.url, CONFIG.key, {
@@ -150,6 +153,64 @@ $('#ap-salir').onclick = async () => { await sb.auth.signOut(); mostrar('v-entra
 $('#det-volver').onclick = () => { mostrar('v-lista'); };
 $('#btn-recargar').onclick = () => { cargarDespachos(); subirCola(); };
 
+/* ------------------------------------------------------------ mapas */
+
+let mapasCargados = null;
+
+function cargarMapas() {
+  if (!CONFIG.mapsKey) return Promise.reject(new Error('sin clave'));
+  if (mapasCargados) return mapasCargados;
+  mapasCargados = new Promise((ok, mal) => {
+    window.__bgMapas = () => ok(window.google.maps);
+    const s = document.createElement('script');
+    s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(CONFIG.mapsKey)
+          + '&language=es&region=VE&loading=async&callback=__bgMapas';
+    s.async = true;
+    s.onerror = () => mal(new Error('no cargó'));
+    document.head.appendChild(s);
+  });
+  return mapasCargados;
+}
+
+// Solo lectura: el chofer ve el punto, no lo mueve.
+let mapaDetalle = null;
+async function pintarPunto(punto) {
+  const maps = await cargarMapas();
+  const lienzo = $('#det-mapa');
+  lienzo.hidden = false;
+  if (!mapaDetalle) {
+    mapaDetalle = new maps.Map(lienzo, {
+      center: punto, zoom: 16,
+      mapTypeControl: false, streetViewControl: false, fullscreenControl: false,
+      clickableIcons: false
+    });
+    new maps.Marker({ map: mapaDetalle, position: punto, draggable: false });
+  } else {
+    mapaDetalle.setCenter(punto);
+    mapaDetalle.setZoom(16);
+  }
+}
+
+async function cargarPunto(d) {
+  const caja = $('#det-punto');
+  const lienzo = $('#det-mapa');
+  caja.hidden = true;
+  lienzo.hidden = true;
+  const { data, error } = await sb.rpc('fn_app_chofer_punto', { p_despacho_id: d.despacho_id });
+  const p = !error && data && data[0];
+  if (!p || p.lat == null || p.lng == null) return;
+
+  const punto = { lat: Number(p.lat), lng: Number(p.lng) };
+  $('#det-ruta').href =
+    'https://www.google.com/maps/dir/?api=1&destination=' + punto.lat + ',' + punto.lng;
+  caja.hidden = false;
+  try {
+    await pintarPunto(punto);
+  } catch (e) {
+    lienzo.hidden = true; // sin clave o sin red: queda el botón de ruta
+  }
+}
+
 /* ------------------------------------------------------------ lista */
 
 const ETIQUETA = { programado: 'Programado', en_ruta: 'En ruta' };
@@ -238,6 +299,7 @@ function abrirDespacho(id) {
   alternarResultado();
 
   mostrar('v-detalle');
+  cargarPunto(d);
 }
 
 function formatoLinea(l, valor) {

@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#14653a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="assets/isotipo.png">
-<link rel="stylesheet" href="styles.css?v=20261221-8">
+<link rel="stylesheet" href="styles.css?v=20261221-7">
 </head>
 <body>
 
@@ -77,6 +77,12 @@
       <p class="ayuda">El precio lo puso la planta. Aquí solo se anota lo que entregaste y lo que cobraste.</p>
     </div>
 
+    <div class="tarjeta" id="det-punto" hidden>
+      <h2 class="titulo">Punto de entrega</h2>
+      <div id="det-mapa" class="mapa-lienzo" hidden></div>
+      <a class="btn contorno bloque" id="det-ruta" href="#" target="_blank" rel="noopener">Abrir ruta en el teléfono</a>
+    </div>
+
     <div class="tarjeta">
       <h2 class="titulo">¿Se entregó?</h2>
       <div class="opciones" role="radiogroup" aria-label="Resultado">
@@ -118,6 +124,6 @@
 <div id="aviso" class="aviso" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js?v=20261221-3"></script>
+<script src="app.js?v=20261221-9"></script>
 </body>
 </html>

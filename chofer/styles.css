@@ -260,3 +260,7 @@ textarea{
   width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.16);
   color:#fff;font-size:22px;line-height:1;cursor:pointer;
 }
+
+/* ---------------- mapa del punto de entrega (solo si hay clave) ---------------- */
+.mapa-lienzo{height:170px;border-radius:12px;overflow:hidden;background:var(--brand-soft);border:1px solid var(--border);margin-bottom:10px}
+#det-punto .btn{text-decoration:none;text-align:center}

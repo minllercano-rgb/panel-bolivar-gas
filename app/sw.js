@@ -1,7 +1,7 @@
 /* Bolívar Gas · app del cliente
    Guarda el armazón para que abra con mala señal. Nunca guarda respuestas de
    la base: los pedidos y el saldo siempre vienen frescos. */
-const CACHE = 'bolivar-gas-app-v6';
+const CACHE = 'bolivar-gas-app-v7';
 const ARMazon = [
   './',
   './index.html',
