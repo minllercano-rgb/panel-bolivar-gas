@@ -274,15 +274,6 @@ async function mapaConPunto(lienzo, inicial, movible = true) {
   };
 }
 
-async function ubicarPorDireccion(texto) {
-  const maps = await cargarMapas();
-  const geo = new maps.Geocoder();
-  const r = await geo.geocode({ address: texto, region: 'VE' });
-  if (!r || !r.length) throw new Error('No encontramos esa dirección.');
-  const u = r[0].geometry.location;
-  return { lat: u.lat(), lng: u.lng() };
-}
-
 /* --- punto en el registro --- */
 let mapaRegistro = null;
 let puntoRegistro = null;
@@ -293,23 +284,26 @@ async function prepararMapaRegistro() {
   caja.hidden = false;
   if (mapaRegistro) return;
   try {
-    mapaRegistro = await mapaConPunto($('#re-mapa-lienzo'), null);
+    mapaRegistro = await mapaConPunto($('#re-mapa-lienzo'), await ubicacionDelCliente());
   } catch (e) {
     caja.hidden = true;
   }
 }
 
-$('#re-mapa-ubicar').onclick = async () => {
-  const texto = $('#re-dir').value.trim();
-  if (texto.length < 5) { aviso('Escribe primero la dirección.', true); return; }
-  try {
-    const q = await ubicarPorDireccion(texto);
-    if (!mapaRegistro) mapaRegistro = await mapaConPunto($('#re-mapa-lienzo'), q);
-    mapaRegistro.marcar(q.lat, q.lng);
-  } catch (e) {
-    aviso('No pudimos ubicar la dirección. Puedes mover el punto a mano.', true);
-  }
-};
+// El pin arranca donde está el cliente, para que no tenga que arrastrarlo desde lejos.
+// Sin permiso de ubicación, arranca en la ciudad.
+function ubicacionDelCliente() {
+  return new Promise((ok) => {
+    if (!navigator.geolocation) return ok(null);
+    const listo = (p) => ok(p);
+    setTimeout(() => ok(null), 6000);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => listo({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      () => listo(null),
+      { timeout: 5000, maximumAge: 60000 }
+    );
+  });
+}
 
 /* --- punto en el pedido --- */
 let mapaPunto = null;
@@ -335,20 +329,6 @@ async function prepararPuntoPedido(pagina) {
     card.hidden = true;
   }
 }
-
-$('#punto-ubicar').onclick = async () => {
-  const ficha = estado.ficha || {};
-  const texto = ficha.direccion || '';
-  if (texto.length < 5) { aviso('La ficha no tiene dirección escrita.', true); return; }
-  try {
-    const q = await ubicarPorDireccion(texto);
-    if (!mapaPunto) mapaPunto = await mapaConPunto($('#punto-lienzo'), q);
-    mapaPunto.marcar(q.lat, q.lng);
-    puntoPedido = mapaPunto.punto();
-  } catch (e) {
-    aviso('No pudimos ubicar la dirección. Puedes mover el punto a mano.', true);
-  }
-};
 
 /* ------------------------------------------------------------ datos de la app */
 
