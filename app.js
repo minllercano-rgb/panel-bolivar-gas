@@ -1781,6 +1781,10 @@ function pintarReportes() {
   $('#rep-desde').addEventListener('change', () => cargarReporte(estado.reporteActual || 'ventas'));
   $('#rep-hasta').addEventListener('change', () => cargarReporte(estado.reporteActual || 'ventas'));
 
+  document.addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'rep-exportar') exportarReporte();
+  });
+
   cargarReporte('ventas');
 }
 
@@ -1835,6 +1839,9 @@ async function cargarReporte(clave) {
     return escapar(String(v));
   };
 
+  estado.reporteFilas = filas;
+  estado.reporteMeta = { clave, titulo: r.titulo, columnas: r.columnas, desde, hasta };
+
   const cuerpo = filas.map(f => `<tr>${r.columnas.map(c => `<td data-label="${c[1]}">${celda(f, c)}</td>`).join('')}</tr>`).join('');
 
   const totales = (r.sumas || []).map(k => {
@@ -1855,7 +1862,10 @@ async function cargarReporte(clave) {
         <h2>${r.titulo}</h2>
         <p>${r.detalle}</p>
       </div>
-      <span class="badge neutral">${filas.length} fila(s)</span>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="badge neutral">${filas.length} fila(s)</span>
+        <button class="btn btn-outline btn-sm" id="rep-exportar">Exportar a Excel</button>
+      </div>
     </div>
     <div class="table-wrap">
       <table>
@@ -1864,6 +1874,42 @@ async function cargarReporte(clave) {
       </table>
     </div>
     ${totales ? `<p class="hint" style="padding:12px 16px 16px">${totales}</p>` : ''}`;
+}
+
+function exportarReporte() {
+  const filas = estado.reporteFilas || [];
+  const meta = estado.reporteMeta;
+  if (!meta || !filas.length) { toast('No hay filas para exportar.', 'err'); return; }
+  if (typeof XLSX === 'undefined') { toast('No se pudo cargar el generador de Excel.', 'err'); return; }
+
+  const aoa = [meta.columnas.map(col => col[1])];
+  filas.forEach(f => {
+    aoa.push(meta.columnas.map(([k, , tipo]) => {
+      const v = f[k];
+      if (v === null || v === undefined || v === '') return null;
+      if (tipo === 'fecha') {
+        const dt = new Date(String(v).length <= 10 ? v + 'T12:00:00' : v);
+        return isNaN(dt) ? String(v) : dt;
+      }
+      if (tipo && tipo !== 'movimiento') return Number(v);
+      return String(v);
+    }));
+  });
+
+  const hoja = XLSX.utils.aoa_to_sheet(aoa);
+  hoja['!cols'] = meta.columnas.map(col => ({ wch: Math.max(12, Math.min(28, col[1].length + 6)) }));
+  meta.columnas.forEach(([, , tipo], idx) => {
+    if (tipo !== 'fecha') return;
+    for (let fila = 2; fila <= aoa.length; fila++) {
+      const celda = hoja[XLSX.utils.encode_cell({ r: fila - 1, c: idx })];
+      if (celda && celda.t === 'd') celda.z = 'dd/mm/yyyy';
+    }
+  });
+
+  const libro = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(libro, hoja, meta.titulo.slice(0, 28));
+  XLSX.writeFile(libro, 'reporte-' + meta.clave + '-' + meta.desde + '_' + meta.hasta + '.xlsx');
+  toast('Reporte exportado.');
 }
 
 /* ------------------------------------------------------------- rendiciones */
