@@ -2164,7 +2164,7 @@ async function exportarReporte() {
     if (tipo !== 'fecha') return;
     for (let fila = 2; fila <= aoa.length; fila++) {
       const celda = hoja[XLSX.utils.encode_cell({ r: fila - 1, c: idx })];
-      if (celda && celda.t === 'd') celda.z = 'dd/mm/yyyy';
+      if (celda && (celda.t === 'd' || celda.t === 'n')) celda.z = 'dd/mm/yyyy';
     }
   });
 
@@ -2191,7 +2191,15 @@ async function exportarReporte() {
         if (tipo && tipo !== 'movimiento') return Number(v);
         return String(v);
       })));
-      return XLSX.utils.aoa_to_sheet(aoa);
+      const h = XLSX.utils.aoa_to_sheet(aoa);
+      config.columnas.forEach(([, , tipo], idx) => {
+        if (tipo !== 'fecha') return;
+        for (let fila = 2; fila <= aoa.length; fila++) {
+          const celda = h[XLSX.utils.encode_cell({ r: fila - 1, c: idx })];
+          if (celda && (celda.t === 'd' || celda.t === 'n')) celda.z = 'dd/mm/yyyy';
+        }
+      });
+      return h;
     };
     const general = hojaDe(REPORTES.ventas, resumen.data || []);
     const detalleHoja = hojaDe(REPORTES.ventas_detalle, detalle.data || []);
