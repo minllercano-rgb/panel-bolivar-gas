@@ -1740,6 +1740,19 @@ const REPORTES = {
     ],
     sumas: ['monto_usd', 'saldo_usd']
   },
+  clientes: {
+    titulo: 'Clientes',
+    detalle: 'La cartera con su saldo y lo que compró en el rango.',
+    clientes: true,
+    columnas: [
+      ['codigo', 'Código'], ['nombre', 'Nombre'], ['segmento', 'Segmento'],
+      ['planta', 'Planta'], ['documento', 'RIF / Cédula'], ['telefono', 'Teléfono'],
+      ['limite_credito_usd', 'Límite crédito', 'money'], ['saldo_usd', 'Saldo', 'money'],
+      ['compras_usd', 'Compras', 'money'], ['compras_litros', 'Litros', 'litros'],
+      ['ultima_compra', 'Última compra', 'fecha']
+    ],
+    sumas: ['limite_credito_usd', 'saldo_usd', 'compras_usd', 'compras_litros']
+  },
   comisiones: {
     titulo: 'Comisiones de choferes',
     detalle: 'Lo que ganó cada chofer en el rango, por prestador.',
@@ -1810,7 +1823,83 @@ async function cargarReporte(clave) {
   let filas = [];
   let error = null;
 
-  if (r.rpc) {
+  if (r.clientes) {
+    const [resCli, resCxc, resVen] = await Promise.all([
+      sb.from('cliente').select('id, codigo, nombre, rif, cedula, telefono, limite_credito_usd, segmento:segmento_id(nombre), planta:planta_id(nombre)').order('nombre'),
+      sb.from('cuenta_por_cobrar').select('cliente_id, saldo_usd').in('estado', ['pendiente', 'parcial']),
+      sb.from('venta').select('id, cliente_id, monto_usd, fecha_negocio').gte('fecha_negocio', desde).lte('fecha_negocio', hasta).limit(5000)
+    ]);
+    error = resCli.error || resCxc.error || resVen.error;
+    if (!error) {
+      const ventas = resVen.data || [];
+      const litrosPorVenta = new Map();
+      const ids = ventas.map(v => v.id);
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data: det, error: errDet } = await sb.from('venta_detalle').select('venta_id, litros').in('venta_id', ids.slice(i, i + 200));
+        if (errDet) { error = errDet; break; }
+        (det || []).forEach(d => litrosPorVenta.set(d.venta_id, (litrosPorVenta.get(d.venta_id) || 0) + Number(d.litros || 0)));
+      }
+      if (!error) {
+        const saldoPorCliente = new Map();
+        (resCxc.data || []).forEach(c => saldoPorCliente.set(c.cliente_id, (saldoPorCliente.get(c.cliente_id) || 0) + Number(c.saldo_usd || 0)));
+
+        const compras = new Map();
+        ventas.forEach(v => {
+          const prev = compras.get(v.cliente_id) || { usd: 0, litros: 0, ultima: null };
+          prev.usd += Number(v.monto_usd || 0);
+          prev.litros += litrosPorVenta.get(v.id) || 0;
+          if (!prev.ultima || String(v.fecha_negocio) > String(prev.ultima)) prev.ultima = v.fecha_negocio;
+          compras.set(v.cliente_id, prev);
+        });
+
+        filas = (resCli.data || []).map(c => {
+          const comp = compras.get(c.id) || { usd: 0, litros: 0, ultima: null };
+          return {
+            codigo: c.codigo,
+            nombre: c.nombre,
+            segmento: c.segmento ? c.segmento.nombre : '—',
+            planta: c.planta ? c.planta.nombre : '—',
+            documento: c.rif || c.cedula || '—',
+            telefono: c.telefono || '—',
+            limite_credito_usd: c.limite_credito_usd,
+            saldo_usd: saldoPorCliente.get(c.id) || 0,
+            compras_usd: comp.usd,
+            compras_litros: comp.litros,
+            ultima_compra: comp.ultima
+          };
+        });
+      }
+    }
+  } else if (r.rpc === 'fn_liquidacion_semanal') {
+    // la función liquida por semana: se parte el rango en semanas y se suman
+    const acumulado = new Map();
+    let cursor = new Date(desde + 'T12:00:00');
+    const fin = new Date(hasta + 'T12:00:00');
+    while (cursor <= fin) {
+      const cierra = new Date(cursor);
+      cierra.setDate(cierra.getDate() + 6);
+      const tramoHasta = cierra > fin ? fin : cierra;
+      const res = await sb.rpc(r.rpc, {
+        p_desde: isoDe(cursor),
+        p_hasta: isoDe(tramoHasta)
+      });
+      if (res.error) { error = res.error; break; }
+      (res.data || []).forEach(fila => {
+        const clave = (fila.prestador || '') + '|' + (fila.chofer || '');
+        const previo = acumulado.get(clave) || {
+          prestador: fila.prestador, chofer: fila.chofer, comision_pct: fila.comision_pct,
+          ventas: 0, litros: 0, base_usd: 0, comision_usd: 0
+        };
+        previo.ventas += Number(fila.ventas || 0);
+        previo.litros += Number(fila.litros || 0);
+        previo.base_usd += Number(fila.base_usd || 0);
+        previo.comision_usd += Number(fila.comision_usd || 0);
+        acumulado.set(clave, previo);
+      });
+      cursor.setDate(cursor.getDate() + 7);
+    }
+    filas = Array.from(acumulado.values());
+  } else if (r.rpc) {
     const res = await sb.rpc(r.rpc, { p_desde: desde, p_hasta: hasta });
     filas = res.data || [];
     error = res.error;
@@ -1871,6 +1960,7 @@ async function cargarReporte(clave) {
         <p>${r.detalle}</p>
       </div>
       <div style="display:flex;align-items:center;gap:10px">
+        ${r.clientes ? '<input id="rep-buscar" type="search" placeholder="Buscar cliente…" style="max-width:240px">' : ''}
         <span class="badge neutral">${filas.length} fila(s)</span>
         <button class="btn btn-outline btn-sm" id="rep-exportar">Exportar a Excel</button>
       </div>
@@ -1882,6 +1972,11 @@ async function cargarReporte(clave) {
       </table>
     </div>
     ${totales ? `<p class="hint" style="padding:12px 16px 16px">${totales}</p>` : ''}`;
+}
+
+function isoDe(fecha) {
+  const d = new Date(fecha);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
 function exportarReporte() {
