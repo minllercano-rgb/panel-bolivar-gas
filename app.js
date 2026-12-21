@@ -1724,6 +1724,17 @@ const REPORTES = {
     ],
     sumas: ['litros', 'subtotal']
   },
+  granel: {
+    titulo: 'Granel',
+    detalle: 'El granel por día, por planta, por segmento y el detalle de sus despachos.',
+    granel: true,
+    columnas: [
+      ['bloque', 'Bloque'], ['fecha', 'Fecha', 'fecha'], ['factura', 'Factura'],
+      ['planta', 'Planta'], ['cliente', 'Cliente'], ['segmento', 'Segmento'],
+      ['litros', 'Litros', 'litros'], ['precio', 'Precio USD/L', 'money'],
+      ['usd', 'Monto USD', 'money'], ['bs', 'Monto Bs', 'money2']
+    ]
+  },
   rubro: {
     titulo: 'Ventas por rubro',
     detalle: 'Recargas por calibre y granel por segmento, con sus totales.',
@@ -1861,7 +1872,12 @@ async function cargarReporte(clave) {
   let filas = [];
   let error = null;
 
-  if (r.rubros) {
+  if (r.granel) {
+    const res = await cargarGranel(desde, hasta);
+    filas = res.data || [];
+    estado.granelTotales = res.totales || null;
+    error = res.error;
+  } else if (r.rubros) {
     const res = await cargarRubros(desde, hasta);
     filas = res.data || [];
     error = res.error;
@@ -2001,7 +2017,12 @@ async function cargarReporte(clave) {
   }).join(' · ');
 
   let totalesExtra = '';
-  if (r.rubros) {
+  if (r.granel) {
+    const res = await cargarGranel(desde, hasta);
+    filas = res.data || [];
+    estado.granelTotales = res.totales || null;
+    error = res.error;
+  } else if (r.rubros) {
     const porBloque = (nombre) => filas.filter(f => f.bloque === nombre)
       .reduce((s, f) => s + Number(f.usd || 0), 0);
     const rec = porBloque('Recarga'), gra = porBloque('Granel');
@@ -2082,6 +2103,70 @@ async function traerTodo(construir, tope = 20000) {
     desde += PAGINA_API;
   }
   return { data: filas, error: null };
+}
+
+async function cargarGranel(desde, hasta) {
+  const [{ data: segmentos }] = await Promise.all([sb.from('segmento').select('id, nombre')]);
+  const nombreSegmento = new Map((segmentos || []).map(s => [s.id, s.nombre]));
+
+  const lineas = [];
+  let salto = 0;
+  for (;;) {
+    const { data, error } = await sb.from('venta_detalle')
+      .select('litros, precio_unitario_usd, subtotal_usd, venta:venta_id!inner(numero_visible, fecha_negocio, segmento_id, tasa_cambio, estado, cliente:cliente_id(nombre), planta:planta_id(nombre))')
+      .eq('tipo', 'granel')
+      .gte('venta.fecha_negocio', desde)
+      .lte('venta.fecha_negocio', hasta)
+      .order('venta(fecha_negocio)', { ascending: false })
+      .order('venta_id', { ascending: true })
+      .order('linea', { ascending: true })
+      .range(salto, salto + PAGINA_API - 1);
+    if (error) return { data: [], error };
+    const lote = data || [];
+    lote.forEach(d => {
+      if (d.venta && d.venta.estado && d.venta.estado !== 'emitida') return;
+      lineas.push({
+        fecha: d.venta ? d.venta.fecha_negocio : null,
+        factura: d.venta ? d.venta.numero_visible : '—',
+        planta: d.venta && d.venta.planta ? d.venta.planta.nombre : '—',
+        cliente: d.venta && d.venta.cliente ? d.venta.cliente.nombre : '—',
+        segmento: nombreSegmento.get(d.venta ? d.venta.segmento_id : null) || 'Sin segmento',
+        litros: Number(d.litros || 0),
+        precio: Number(d.precio_unitario_usd || 0),
+        usd: Number(d.subtotal_usd || 0),
+        bs: Number(d.subtotal_usd || 0) * Number(d.venta ? d.venta.tasa_cambio : 0)
+      });
+    });
+    if (lote.length < PAGINA_API) break;
+    salto += PAGINA_API;
+  }
+
+  const agrupar = (campo, etiqueta) => {
+    const mapa = new Map();
+    lineas.forEach(l => {
+      const clave = l[campo];
+      const previo = mapa.get(clave) || { bloque: etiqueta, [campo]: clave, litros: 0, usd: 0, bs: 0 };
+      previo.litros += l.litros;
+      previo.usd += l.usd;
+      previo.bs += l.bs;
+      mapa.set(clave, previo);
+    });
+    return Array.from(mapa.values()).sort((a, b) => String(a[campo]).localeCompare(String(b[campo])));
+  };
+
+  const porDia = agrupar('fecha', 'Por día');
+  const porPlanta = agrupar('planta', 'Por planta').map(f => ({ bloque: 'Por planta', planta: f.planta, litros: f.litros, usd: f.usd, bs: f.bs }));
+  const porSegmento = agrupar('segmento', 'Por segmento').map(f => ({ bloque: 'Por segmento', segmento: f.segmento, litros: f.litros, usd: f.usd, bs: f.bs }));
+  const detalle = lineas.map(l => ({ bloque: 'Detalle', ...l }));
+
+  const totales = {
+    litros: lineas.reduce((s, l) => s + l.litros, 0),
+    usd: lineas.reduce((s, l) => s + l.usd, 0),
+    bs: lineas.reduce((s, l) => s + l.bs, 0),
+    despachos: lineas.length
+  };
+
+  return { data: [...porDia, ...porPlanta, ...porSegmento, ...detalle], totales, error: null };
 }
 
 async function cargarRubros(desde, hasta) {
