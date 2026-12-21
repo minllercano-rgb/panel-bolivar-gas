@@ -304,3 +304,11 @@ td.cell-actions{white-space:nowrap}
 @media (max-width:820px){
   .linea-cabecera{display:none}
 }
+
+/* ---------- modal de pedido: más ancho para que la línea quepa ---------- */
+#dlg-pedido .modal-card{width:min(760px,calc(100vw - 24px))}
+.linea-pedido{grid-template-columns:110px minmax(150px,1fr) 88px 92px 92px 84px 32px}
+.linea-cabecera{grid-template-columns:110px minmax(150px,1fr) 88px 92px 92px 84px 32px}
+@media (max-width:820px){
+  #dlg-pedido .modal-card{width:calc(100vw - 16px)}
+}
