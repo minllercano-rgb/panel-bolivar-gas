@@ -1972,6 +1972,16 @@ async function cargarReporte(clave) {
       </table>
     </div>
     ${totales ? `<p class="hint" style="padding:12px 16px 16px">${totales}</p>` : ''}`;
+
+  const buscador = $('#rep-buscar');
+  if (buscador) {
+    buscador.addEventListener('input', () => {
+      const q = buscador.value.trim().toLowerCase();
+      cont.querySelectorAll('tbody tr').forEach(tr => {
+        tr.hidden = q !== '' && !tr.innerText.toLowerCase().includes(q);
+      });
+    });
+  }
 }
 
 function isoDe(fecha) {
