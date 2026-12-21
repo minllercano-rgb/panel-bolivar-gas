@@ -162,12 +162,14 @@ async function entrarAlPanel(sesion) {
 }
 
 async function cargarCatalogos() {
-  const [{ data: roles }, { data: plantas }] = await Promise.all([
+  const [{ data: roles }, { data: plantas }, { data: segmentos }] = await Promise.all([
     sb.from('rol').select('id, codigo, nombre, solo_lectura').order('nombre'),
-    sb.from('planta').select('id, codigo, nombre').order('nombre')
+    sb.from('planta').select('id, codigo, nombre').order('nombre'),
+    sb.from('segmento').select('id, codigo, nombre').order('codigo')
   ]);
   estado.catalogoRoles = roles || [];
   estado.plantas = plantas || [];
+  estado.segmentos = segmentos || [];
 }
 
 /* -------------------------------------------------------------------- vistas */
@@ -176,6 +178,7 @@ function pintarVista() {
   if (estado.vista === 'usuarios') pintarUsuarios();
   else if (estado.vista === 'plantas') pintarPlantas();
   else if (estado.vista === 'tarifas') pintarTarifas();
+  else if (estado.vista === 'clientes') pintarClientes();
 }
 
 function avisoSinPerfil() {
@@ -544,6 +547,226 @@ async function cargarTarifas() {
   }
 }
 
+
+/* ------------------------------------------------------------------ clientes */
+
+const SEGMENTO_ETIQUETA = { comunal: 'Comunal', comercial: 'Comercial', industrial: 'Industrial' };
+
+function pintarClientes() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Clientes</h1>
+        <p>Quiénes compran, con qué segmento y si tienen crédito.</p>
+      </div>
+      <div class="spacer"></div>
+      ${estado.esAdmin ? '<button class="btn btn-primary" id="btn-nuevo-cliente">Nuevo cliente</button>' : ''}
+    </div>
+    ${avisoSinPerfil()}
+    <div class="buscador">
+      <input id="buscar-cliente" type="search" placeholder="Buscar por nombre, código, RIF o teléfono…" aria-label="Buscar cliente">
+    </div>
+    <div class="card" id="lista-clientes"><div class="skel">Cargando clientes…</div></div>`;
+
+  if (estado.esAdmin) $('#btn-nuevo-cliente').addEventListener('click', () => abrirModalCliente(null));
+  $('#buscar-cliente').addEventListener('input', (e) => pintarTablaClientes(e.target.value));
+  cargarClientes();
+}
+
+async function cargarClientes() {
+  const cont = $('#lista-clientes');
+  if (!cont) return;
+
+  const { data, error } = await sb
+    .from('cliente')
+    .select('id, codigo, nombre, rif, cedula, telefono, correo, direccion, es_credito, limite_credito_usd, activo, segmento:segmento_id(codigo, nombre), planta:planta_id(id, nombre)')
+    .order('nombre');
+
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar los clientes.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  estado.clientes = data || [];
+  const buscar = $('#buscar-cliente');
+  pintarTablaClientes(buscar ? buscar.value : '');
+}
+
+function pintarTablaClientes(filtro) {
+  const cont = $('#lista-clientes');
+  if (!cont) return;
+
+  const q = String(filtro || '').trim().toLowerCase();
+  const lista = estado.clientes.filter(c => {
+    if (!q) return true;
+    return [c.nombre, c.codigo, c.rif, c.cedula, c.telefono].some(v => v && String(v).toLowerCase().includes(q));
+  });
+
+  if (!estado.clientes.length) {
+    cont.innerHTML = `<div class="empty">Todavía no hay clientes.<br><small>${estado.esAdmin ? 'Crea el primero con “Nuevo cliente”.' : ''}</small></div>`;
+    return;
+  }
+  if (!lista.length) {
+    cont.innerHTML = `<div class="empty">Ningún cliente coincide con “${escapar(filtro)}”.</div>`;
+    return;
+  }
+
+  const filas = lista.map(c => {
+    const seg = c.segmento ? (SEGMENTO_ETIQUETA[c.segmento.codigo] || c.segmento.nombre) : '—';
+    const credito = c.es_credito
+      ? `<span class="badge">Crédito · $ ${fmtNum(c.limite_credito_usd, 2)}</span>`
+      : '<span class="badge neutral">Contado</span>';
+    const acciones = estado.esAdmin
+      ? `<button class="btn btn-sm btn-outline" data-editar="${c.id}">Editar</button>
+         <button class="btn btn-sm ${c.activo ? 'btn-danger' : 'btn-outline'}" data-estado="${c.id}">${c.activo ? 'Desactivar' : 'Activar'}</button>`
+      : '';
+    return `<tr>
+      <td class="cell-main" data-label="Cliente">
+        <div class="cell-name">${escapar(c.nombre)}</div>
+        <div class="cell-mail">${escapar(c.codigo)}${c.rif ? ' · ' + escapar(c.rif) : (c.cedula ? ' · ' + escapar(c.cedula) : '')}</div>
+      </td>
+      <td data-label="Segmento"><span class="badge neutral">${escapar(seg)}</span></td>
+      <td data-label="Teléfono">${escapar(c.telefono || '—')}</td>
+      <td data-label="Planta">${escapar(c.planta ? c.planta.nombre : '—')}</td>
+      <td data-label="Pago">${credito}</td>
+      <td data-label="Estado"><span class="badge ${c.activo ? '' : 'off'}">${c.activo ? 'Activo' : 'Inactivo'}</span></td>
+      <td class="cell-actions" data-label="">${acciones}</td>
+    </tr>`;
+  }).join('');
+
+  cont.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Cliente</th><th>Segmento</th><th>Teléfono</th><th>Planta</th><th>Pago</th><th>Estado</th><th></th></tr></thead>
+        <tbody>${filas}</tbody>
+      </table>
+    </div>
+    <p class="hint" style="padding:12px 16px 16px">${lista.length} de ${estado.clientes.length} clientes.</p>`;
+
+  cont.querySelectorAll('button[data-editar]').forEach(b =>
+    b.addEventListener('click', () => {
+      const c = estado.clientes.find(x => x.id === b.dataset.editar);
+      if (c) abrirModalCliente(c);
+    }));
+  cont.querySelectorAll('button[data-estado]').forEach(b =>
+    b.addEventListener('click', async () => {
+      const c = estado.clientes.find(x => x.id === b.dataset.estado);
+      if (!c) return;
+      const { error } = await sb.from('cliente').update({ activo: !c.activo }).eq('id', c.id);
+      if (error) { toast(traducirError(error), 'err'); return; }
+      toast(!c.activo ? 'Cliente activado.' : 'Cliente desactivado.');
+      cargarClientes();
+    }));
+}
+
+function siguienteCodigoCliente() {
+  let max = 0;
+  estado.clientes.forEach(c => {
+    const m = String(c.codigo || '').match(/(\d+)\s*$/);
+    if (m) max = Math.max(max, parseInt(m[1], 10));
+  });
+  return 'CL-' + String(max + 1).padStart(4, '0');
+}
+
+function abrirModalCliente(cliente) {
+  const dlg = $('#dlg-cliente');
+  estado.clienteEditando = cliente ? cliente.id : null;
+  mostrarError($('#cli-error'), '');
+
+  $('#cli-titulo').textContent = cliente ? 'Editar cliente' : 'Nuevo cliente';
+  $('#cli-guardar').textContent = cliente ? 'Guardar cambios' : 'Crear cliente';
+
+  $('#cli-segmento').innerHTML = estado.segmentos
+    .map(s => `<option value="${s.id}" ${cliente && cliente.segmento && cliente.segmento.codigo === s.codigo ? 'selected' : ''}>${escapar(SEGMENTO_ETIQUETA[s.codigo] || s.nombre)}</option>`)
+    .join('');
+
+  $('#cli-planta').innerHTML = '<option value="">Sin planta fija</option>' +
+    estado.plantas.map(p => `<option value="${p.id}" ${cliente && cliente.planta && cliente.planta.id === p.id ? 'selected' : ''}>${escapar(p.nombre)}</option>`).join('');
+
+  $('#cli-nombre').value = cliente ? cliente.nombre : '';
+  $('#cli-codigo').value = cliente ? cliente.codigo : siguienteCodigoCliente();
+  $('#cli-rif').value = cliente ? (cliente.rif || '') : '';
+  $('#cli-cedula').value = cliente ? (cliente.cedula || '') : '';
+  $('#cli-telefono').value = cliente ? (cliente.telefono || '') : '';
+  $('#cli-correo').value = cliente ? (cliente.correo || '') : '';
+  $('#cli-direccion').value = cliente ? (cliente.direccion || '') : '';
+  $('#cli-credito').checked = cliente ? !!cliente.es_credito : false;
+  $('#cli-limite').value = cliente && cliente.es_credito ? cliente.limite_credito_usd : '';
+
+  actualizarCreditoVisible();
+  dlg.showModal();
+  setTimeout(() => $('#cli-nombre').focus(), 60);
+}
+
+function actualizarCreditoVisible() {
+  const opt = $('#cli-segmento').selectedOptions[0];
+  const codigo = opt ? opt.textContent.trim().toLowerCase() : '';
+  const esComercial = codigo.startsWith('comercial');
+  const chk = $('#cli-credito');
+
+  chk.disabled = !esComercial;
+  if (!esComercial) chk.checked = false;
+  $('#cli-credito-hint').textContent = esComercial
+    ? 'El límite y la aprobación quedan registrados a tu nombre.'
+    : 'Solo un cliente del segmento comercial puede tener crédito.';
+  $('#cli-limite-wrap').hidden = !chk.checked;
+}
+
+async function guardarCliente() {
+  const err = $('#cli-error');
+  mostrarError(err, '');
+
+  const nombre = $('#cli-nombre').value.trim();
+  const codigo = $('#cli-codigo').value.trim();
+  const segmentoId = $('#cli-segmento').value;
+  const esCredito = $('#cli-credito').checked;
+  const limite = parseFloat($('#cli-limite').value || '0');
+
+  if (nombre.length < 3) return mostrarError(err, 'Escribe el nombre del cliente.');
+  if (!codigo) return mostrarError(err, 'El código no puede quedar vacío.');
+  if (!segmentoId) return mostrarError(err, 'Elige el segmento.');
+  if (esCredito && !(limite > 0)) return mostrarError(err, 'Un cliente a crédito necesita un límite mayor que cero.');
+
+  const fila = {
+    codigo,
+    nombre,
+    rif: $('#cli-rif').value.trim() || null,
+    cedula: $('#cli-cedula').value.trim() || null,
+    telefono: $('#cli-telefono').value.trim() || null,
+    correo: $('#cli-correo').value.trim() || null,
+    direccion: $('#cli-direccion').value.trim() || null,
+    segmento_id: segmentoId,
+    planta_id: $('#cli-planta').value || null,
+    es_credito: esCredito,
+    limite_credito_usd: esCredito ? limite : 0,
+    credito_aprobado_por: esCredito ? estado.sesion.user.id : null,
+    credito_aprobado_en: esCredito ? new Date().toISOString() : null
+  };
+
+  const btn = $('#cli-guardar');
+  btn.disabled = true;
+  btn.textContent = 'Guardando…';
+
+  let error;
+  if (estado.clienteEditando) {
+    ({ error } = await sb.from('cliente').update(fila).eq('id', estado.clienteEditando));
+  } else {
+    ({ error } = await sb.from('cliente').insert(fila));
+  }
+
+  btn.disabled = false;
+  btn.textContent = estado.clienteEditando ? 'Guardar cambios' : 'Crear cliente';
+
+  if (error) {
+    if (/duplicate key/i.test(error.message || '')) return mostrarError(err, 'Ya existe un cliente con ese código.');
+    return mostrarError(err, traducirError(error));
+  }
+
+  $('#dlg-cliente').close();
+  toast(estado.clienteEditando ? 'Cliente actualizado.' : 'Cliente creado.');
+  estado.clienteEditando = null;
+  cargarClientes();
+}
+
 /* ----------------------------------------------------------- nuevo usuario */
 
 const ROLES_CON_PLANTA = ['administrador_planta', 'usuario_planta'];
@@ -655,6 +878,11 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#nu-rol').addEventListener('change', actualizarPlantaVisible);
   $('#btn-generar').addEventListener('click', generarClave);
   $('#nu-cancelar').addEventListener('click', () => $('#dlg-usuario').close());
+  $('#cli-segmento').addEventListener('change', actualizarCreditoVisible);
+  $('#cli-credito').addEventListener('change', actualizarCreditoVisible);
+  $('#cli-cancelar').addEventListener('click', () => $('#dlg-cliente').close());
+  $('#cli-guardar').addEventListener('click', guardarCliente);
+  $('#form-cliente').addEventListener('submit', (e) => e.preventDefault());
   $('#nu-guardar').addEventListener('click', guardarUsuario);
   $('#form-usuario').addEventListener('submit', (e) => e.preventDefault());
   iniciar();

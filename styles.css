@@ -221,3 +221,38 @@ td.neg{color:var(--danger);font-weight:600;white-space:nowrap}
   .kardex-head{padding:14px}
   .kardex-head select{max-width:100%;width:100%}
 }
+
+/* ---------- clientes ---------- */
+.buscador{
+  position:relative;margin:0 0 14px;max-width:520px;
+}
+.buscador input{
+  padding-left:38px;padding-right:38px;
+}
+.buscador::before{
+  content:"⌕";position:absolute;left:13px;top:50%;transform:translateY(-50%);
+  font-size:17px;color:var(--muted);pointer-events:none;
+}
+.buscador .limpiar{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  border:0;background:transparent;cursor:pointer;color:var(--brand);
+  font-size:15px;padding:8px;line-height:1;border-radius:8px;
+}
+.buscador .limpiar:hover{background:var(--brand-soft)}
+
+.fila-doble{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.fila-doble > .campo{min-width:0}
+
+.credito-caja{
+  margin-top:14px;border:1px solid var(--border);border-radius:12px;
+  padding:12px 14px 14px;background:#fafbfa;
+}
+.check-linea{display:flex;align-items:center;gap:9px;margin:0}
+.check-linea input{width:auto;min-height:0;margin:0}
+.check-linea span{font-size:14px;font-weight:600;color:var(--text)}
+.credito-caja .hint{margin-top:8px}
+
+@media (max-width:820px){
+  .fila-doble{grid-template-columns:1fr}
+  .buscador{max-width:100%}
+}
