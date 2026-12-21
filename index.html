@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bolívar Gas · Sistema de gestión</title>
 <meta name="theme-color" content="#14653a">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=20261221-6">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314653a'/%3E%3Ctext x='32' y='42' font-family='system-ui,sans-serif' font-size='26' font-weight='700' fill='white' text-anchor='middle'%3EBG%3C/text%3E%3C/svg%3E">
 </head>
 <body>
@@ -210,7 +210,7 @@
       <select id="ped-cliente" required></select>
 
       <div class="fila-doble">
-        <div>
+        <div id="ped-planta-wrap">
           <label for="ped-planta">Planta que despacha</label>
           <select id="ped-planta" required></select>
         </div>
@@ -222,6 +222,26 @@
           </select>
         </div>
       </div>
+
+      <div class="fila-doble" id="ped-cobro-wrap">
+        <div>
+          <label for="ped-metodo">Forma de pago</label>
+          <select id="ped-metodo">
+            <option value="efectivo">Efectivo</option>
+            <option value="pago_movil">Pago móvil</option>
+            <option value="transferencia">Transferencia</option>
+            <option value="tarjeta">Tarjeta</option>
+          </select>
+        </div>
+        <div>
+          <label for="ped-origen">Dónde se cobra</label>
+          <select id="ped-origen">
+            <option value="caja">En caja</option>
+            <option value="calle">En la calle</option>
+          </select>
+        </div>
+      </div>
+      <p class="hint" id="ped-cobro-hint">El contado se registra pagado al facturar: el efectivo entra a la caja del día.</p>
 
       <div class="lineas-head">
         <h3>Líneas del pedido</h3>
@@ -364,6 +384,6 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js"></script>
+<script src="app.js?v=20261221-6"></script>
 </body>
 </html>

@@ -91,10 +91,19 @@ async function iniciar() {
     await entrarAlPanel(data.session);
   } else {
     mostrarLogin();
+    // La sesión guardada puede aparecer un instante después de arrancar.
+    // Sin esto, recargar con sesión viva deja la pantalla de login puesta.
+    setTimeout(async () => {
+      const { data: d2 } = await sb.auth.getSession();
+      if (d2.session && $('#vista-app').hidden) await entrarAlPanel(d2.session);
+    }, 1200);
   }
 
   sb.auth.onAuthStateChange((evento, sesion) => {
-    if (evento === 'SIGNED_OUT') mostrarLogin();
+    if (evento === 'SIGNED_OUT') { mostrarLogin(); return; }
+    // La sesión guardada puede llegar después de getSession(): si aparece,
+    // se entra al panel en vez de dejar la pantalla de login puesta.
+    if (sesion && $('#vista-app').hidden) entrarAlPanel(sesion);
   });
 }
 
@@ -677,13 +686,23 @@ function pintarTablaClientes(filtro) {
     }));
 }
 
+function prefijoCodigoCliente() {
+  const plantaId = $('#cli-planta') ? $('#cli-planta').value : null;
+  const planta = (estado.plantas || []).find(p => p.id === plantaId);
+  const codigo = planta && planta.codigo ? String(planta.codigo).slice(0, 3).toUpperCase() : 'GEN';
+  return 'CL-' + codigo + '-';
+}
+
 function siguienteCodigoCliente() {
+  const prefijo = prefijoCodigoCliente();
   let max = 0;
-  estado.clientes.forEach(c => {
-    const m = String(c.codigo || '').match(/(\d+)\s*$/);
+  (estado.clientes || []).forEach(c => {
+    const cod = String(c.codigo || '');
+    if (!cod.startsWith(prefijo)) return;
+    const m = cod.slice(prefijo.length).match(/^(\d+)$/);
     if (m) max = Math.max(max, parseInt(m[1], 10));
   });
-  return 'CL-' + String(max + 1).padStart(4, '0');
+  return prefijo + String(max + 1).padStart(3, '0');
 }
 
 function abrirModalCliente(cliente) {
@@ -993,6 +1012,19 @@ async function guardarDespacho() {
   cargarPedidos();
 }
 
+function actualizarCobroPedido() {
+  const contado = $('#ped-pago').value === 'contado';
+  const wrap = $('#ped-cobro-wrap');
+  const hint = $('#ped-cobro-hint');
+  if (wrap) wrap.hidden = !contado;
+  if (hint) {
+    hint.hidden = false;
+    hint.textContent = contado
+      ? 'El contado se registra pagado al facturar: el efectivo entra a la caja del día.'
+      : 'A crédito: la venta deja cuenta por cobrar y el pago se registra después, en Cobros.';
+  }
+}
+
 async function abrirModalPedido() {
   const dlg = $('#dlg-pedido');
   $('#ped-observaciones').value = '';
@@ -1017,6 +1049,15 @@ async function abrirModalPedido() {
   $('#ped-planta').innerHTML = estado.plantas
     .map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('');
 
+  // Con una sola planta, la operación sale de ahí y no se pregunta.
+  const wrapPlanta = $('#ped-planta-wrap');
+  if (wrapPlanta) wrapPlanta.hidden = (estado.plantas || []).length === 1;
+  $('#ped-pago').value = 'contado';
+  $('#ped-metodo').value = 'efectivo';
+  $('#ped-origen').value = 'caja';
+  actualizarCobroPedido();
+  $('#ped-pago').onchange = actualizarCobroPedido;
+
   $('#pago-guardar').onclick = guardarPago;
   $('#btn-linea').onclick = agregarLineaPedido;
   agregarLineaPedido();
@@ -1025,6 +1066,12 @@ async function abrirModalPedido() {
 
 function agregarLineaPedido() {
   const cont = $('#ped-lineas');
+  if (!cont.querySelector('.linea-cabecera')) {
+    const cab = document.createElement('div');
+    cab.className = 'linea-cabecera';
+    cab.innerHTML = '<span>Tipo</span><span>Calibre</span><span>Cantidad</span><span>Litros</span><span>Precio</span><span>Subtotal</span><span></span>';
+    cont.appendChild(cab);
+  }
   const fila = document.createElement('div');
   fila.className = 'linea-pedido';
   fila.innerHTML = `
@@ -1170,6 +1217,8 @@ async function guardarPedido() {
     cliente_id: clienteId,
     segmento_id: cliente.segmento_id,
     condicion_pago: $('#ped-pago').value,
+    metodo_pago: $('#ped-pago').value === 'contado' ? $('#ped-metodo').value : null,
+    origen_cobro: $('#ped-origen').value,
     registrado_por: estado.perfil.id,
     observaciones: $('#ped-observaciones').value.trim() || null
   }).select('id').single();
@@ -1378,7 +1427,7 @@ function pintarTablaCobros(filtro) {
       <td data-label="Monto">${monto}</td>
       <td data-label="Estado"><span class="badge ${clase}">${estadoTxt}</span></td>
       <td class="cell-actions" data-label="Acciones"><div class="acciones">
-        ${(!esCredito || (saldo !== null && saldo > 0))
+        ${(esCredito && saldo !== null && saldo > 0)
           ? `<button class="btn btn-sm btn-primary" data-cobrar="${v.id}">Registrar pago</button>`
           : ''}
       </div></td>
