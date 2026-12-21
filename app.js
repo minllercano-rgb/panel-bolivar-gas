@@ -1700,7 +1700,7 @@ const REPORTES = {
     fecha: 'fecha_negocio',
     columnas: [
       ['fecha_negocio', 'Fecha', 'fecha'], ['planta', 'Planta'], ['tanque', 'Tanque'],
-      ['tipo', 'Movimiento'], ['litros', 'Litros', 'litros'], ['saldo_litros', 'Saldo', 'litros'],
+      ['tipo', 'Movimiento', 'movimiento'], ['litros', 'Litros', 'litros'], ['saldo_litros', 'Saldo', 'litros'],
       ['motivo', 'Motivo'], ['registrado_por', 'Registró']
     ],
     sumas: ['litros']
@@ -1738,7 +1738,7 @@ const REPORTES = {
     rpc: 'fn_liquidacion_semanal',
     columnas: [
       ['prestador', 'Prestador'], ['chofer', 'Chofer'], ['comision_pct', 'Comisión %', 'pct'],
-      ['ventas', 'Ventas', 'num'], ['litros', 'Litros', 'litros'],
+      ['ventas', 'Ventas', 'entero'], ['litros', 'Litros', 'litros'],
       ['base_usd', 'Base USD', 'money'], ['comision_usd', 'Comisión USD', 'money']
     ],
     sumas: ['base_usd', 'comision_usd']
@@ -1823,11 +1823,13 @@ async function cargarReporte(clave) {
   const celda = (fila, [k, t, tipo]) => {
     const v = fila[k];
     if (v === null || v === undefined || v === '') return '—';
-    if (tipo === 'money') return '$ ' + fmtNum(v, 2);
-    if (tipo === 'money2') return 'Bs ' + fmtNum(v, 2);
+    if (tipo === 'money') return '<span class="nw">$ ' + fmtNum(v, 2) + '</span>';
+    if (tipo === 'money2') return '<span class="nw">Bs ' + fmtNum(v, 2) + '</span>';
     if (tipo === 'num') return fmtNum(v, 3);
-    if (tipo === 'litros') return fmtNum(v, 3) + ' L';
-    if (tipo === 'pct') return fmtNum(v, 2) + ' %';
+    if (tipo === 'entero') return fmtNum(v, 0);
+    if (tipo === 'movimiento') return escapar(TIPO_MOVIMIENTO[v] || String(v));
+    if (tipo === 'litros') return '<span class="nw">' + fmtNum(v, 3) + ' L</span>';
+    if (tipo === 'pct') return '<span class="nw">' + fmtNum(v, 2) + ' %</span>';
     if (tipo === 'dias') return Number(v) > 0 ? fmtNum(v, 0) : '—';
     if (tipo === 'fecha') return fmtFechaCorta(v);
     return escapar(String(v));
