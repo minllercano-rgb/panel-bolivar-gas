@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bolívar Gas · Sistema de gestión</title>
+<meta name="theme-color" content="#14653a">
+<link rel="stylesheet" href="styles.css?v=20261221-19">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314653a'/%3E%3Ctext x='32' y='42' font-family='system-ui,sans-serif' font-size='26' font-weight='700' fill='white' text-anchor='middle'%3EBG%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<section id="vista-login" class="login-wrap" hidden>
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="logo">BG</div>
+      <div>
+        <h1>Bolívar Gas</h1>
+        <p>Sistema de gestión</p>
+      </div>
+    </div>
+
+    <form id="form-login" autocomplete="on">
+      <label for="login-email">Correo</label>
+      <input id="login-email" name="email" type="email" inputmode="email" autocomplete="username"
+             placeholder="tucorreo@ejemplo.com" required>
+
+      <label for="login-pass">Clave</label>
+      <div class="pass-wrap">
+        <input id="login-pass" name="password" type="password" autocomplete="current-password"
+               placeholder="Tu clave" required>
+        <button type="button" class="ghost-mini" id="btn-ver-clave" aria-label="Mostrar clave">Ver</button>
+      </div>
+
+      <p id="login-error" class="error" role="alert" hidden></p>
+
+      <button type="submit" class="btn btn-primary btn-block" id="btn-entrar">Entrar</button>
+    </form>
+
+    <p class="login-foot">Si no tienes cuenta, pídesela al administrador.</p>
+  </div>
+</section>
+
+<!-- ============ PANEL ============ -->
+<div id="vista-app" class="app" hidden>
+  <header class="topbar">
+    <button class="icon-btn" id="btn-menu" aria-label="Menú" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="topbar-brand">
+      <div class="logo logo-sm">BG</div>
+      <span class="topbar-title">Bolívar Gas</span>
+    </div>
+    <div class="topbar-user">
+      <div class="user-txt">
+        <strong id="user-nombre">—</strong>
+        <span id="user-rol">—</span>
+      </div>
+      <button class="btn btn-outline btn-sm" id="btn-salir">Salir</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="sidenav" id="sidenav" aria-label="Navegación principal">
+      <button class="nav-item active" data-vista="usuarios">
+        <span class="nav-ico" aria-hidden="true">👤</span> Usuarios
+      </button>
+      <button class="nav-item" data-vista="plantas">
+        <span class="nav-ico" aria-hidden="true">🏭</span> Plantas y tanques
+      </button>
+      <button class="nav-item" data-vista="cisternas">
+        <span class="nav-ico">🚛</span> Cisternas
+      </button>
+      <button class="nav-item" data-vista="tarifas">
+        <span class="nav-ico" aria-hidden="true">🏷️</span> Tarifas
+      </button>
+      <button class="nav-item" data-vista="clientes">
+        <span class="nav-ico" aria-hidden="true">👥</span> Clientes
+      </button>
+      <button class="nav-item" data-vista="pedidos">
+        <span class="nav-ico" aria-hidden="true">📋</span> Pedidos
+      </button>
+      <button class="nav-item" data-vista="despachos">
+        <span class="nav-ico" aria-hidden="true">🚚</span> Despachos
+      </button>
+      <button class="nav-item" data-vista="ventas">
+        <span class="nav-ico" aria-hidden="true">💵</span> Ventas
+      </button>
+      <button class="nav-item" data-vista="cobros">
+        <span class="nav-ico" aria-hidden="true">🧾</span> Cobros
+      </button>
+      <button class="nav-item" data-vista="caja">
+        <span class="nav-ico" aria-hidden="true">🗄️</span> Caja
+      </button>
+      <button class="nav-item" data-vista="rendiciones">
+        <span class="nav-ico" aria-hidden="true">🚚</span> Rendiciones
+      </button>
+      <button class="nav-item" data-vista="reportes">
+        <span class="nav-ico" aria-hidden="true">📊</span> Reportes
+      </button>
+    </nav>
+
+    <main class="content" id="content">
+      <!-- vistas se dibujan aquí -->
+    </main>
+  </div>
+</div>
+
+
+
+
+
+<!-- ============ MODAL RENDICIÓN ============ -->
+<dialog id="dlg-despacho" class="modal">
+  <form method="dialog" class="modal-card" id="form-despacho">
+    <header class="modal-head">
+      <h2>Despachar pedido</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+
+    <div class="modal-body">
+      <p class="hint" id="desp-pedido-texto"></p>
+
+      <div class="fila-doble">
+        <div>
+          <label for="desp-prestador">Prestador</label>
+          <select id="desp-prestador"></select>
+        </div>
+        <div>
+          <label for="desp-camion">Camión</label>
+          <select id="desp-camion"></select>
+        </div>
+      </div>
+
+      <div class="fila-doble">
+        <div>
+          <label for="desp-chofer">Chofer</label>
+          <select id="desp-chofer"></select>
+        </div>
+        <div>
+          <label for="desp-fecha">Fecha y hora</label>
+          <input id="desp-fecha" type="datetime-local">
+        </div>
+      </div>
+
+      <label for="desp-observaciones">Observaciones</label>
+      <input id="desp-observaciones" type="text" placeholder="Opcional">
+
+      <p class="error" id="desp-error" hidden></p>
+    </div>
+
+    <footer class="modal-foot">
+      <button type="button" class="btn btn-outline" id="desp-cancelar">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="desp-guardar">Despachar</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="dlg-cisterna" class="modal">
+  <form method="dialog" class="modal-card" id="form-cisterna">
+    <header class="modal-head">
+      <h2>Registrar cisterna</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+
+    <div class="modal-body">
+      <div class="fila-doble">
+        <div id="cis-planta-wrap">
+          <label for="cis-planta">Planta</label>
+          <select id="cis-planta"></select>
+        </div>
+        <div>
+          <label for="cis-fecha">Fecha</label>
+          <input id="cis-fecha" type="date">
+        </div>
+      </div>
+
+      <div class="fila-doble">
+        <div>
+          <label for="cis-galones">Galones recibidos</label>
+          <input id="cis-galones" type="number" min="0" step="0.001" placeholder="0,000">
+        </div>
+        <div>
+          <label for="cis-guia">Número de guía</label>
+          <input id="cis-guia" type="text" placeholder="Guía del proveedor">
+        </div>
+      </div>
+
+      <div class="fila-doble">
+        <div>
+          <label for="cis-proveedor">Proveedor</label>
+          <input id="cis-proveedor" type="text" placeholder="PDVSA Gas">
+        </div>
+        <div>
+          <label for="cis-placa">Placa del camión</label>
+          <input id="cis-placa" type="text" placeholder="A123BC">
+        </div>
+      </div>
+
+      <div class="fila-doble">
+        <div>
+          <label for="cis-conductor">Conductor</label>
+          <input id="cis-conductor" type="text" placeholder="Nombre">
+        </div>
+        <div>
+          <label for="cis-observaciones">Observaciones</label>
+          <input id="cis-observaciones" type="text" placeholder="Opcional">
+        </div>
+      </div>
+
+      <p class="hint" id="cis-calculo">Los litros se calculan con el factor galón → litro de parámetros.</p>
+      <p class="error" id="cis-error" hidden></p>
+    </div>
+
+    <footer class="modal-foot">
+      <button type="button" class="btn btn-outline" id="cis-cancelar">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="cis-guardar">Registrar cisterna</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="dlg-rendicion" class="modal">
+  <form method="dialog" class="modal-card" id="form-rendicion">
+    <header class="modal-head">
+      <h2>Registrar rendición</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+
+    <div class="modal-body">
+      <div class="fila-doble">
+        <div id="rend-planta-wrap">
+          <label for="rend-planta">Planta</label>
+          <select id="rend-planta"></select>
+        </div>
+        <div>
+          <label for="rend-chofer">Chofer</label>
+          <select id="rend-chofer"></select>
+        </div>
+      </div>
+
+      <div class="fila-doble">
+        <div>
+          <label for="rend-fecha">Fecha</label>
+          <input id="rend-fecha" type="date">
+        </div>
+        <div>
+          <label for="rend-monto">Efectivo entregado (Bs)</label>
+          <input id="rend-monto" type="number" min="0" step="0.01" placeholder="0,00">
+        </div>
+      </div>
+
+      <label for="rend-observaciones">Observaciones</label>
+      <input id="rend-observaciones" type="text" placeholder="Opcional">
+
+      <p class="error" id="rend-error" hidden></p>
+    </div>
+
+    <footer class="modal-foot">
+      <button class="btn btn-outline" value="cancel" type="submit">Cancelar</button>
+      <button class="btn btn-primary" type="button" id="rend-guardar">Registrar</button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- ============ MODAL REGISTRAR PAGO ============ -->
+<dialog id="dlg-pago" class="modal">
+  <form method="dialog" class="modal-card" id="form-pago">
+    <header class="modal-head">
+      <h2 id="pago-titulo">Registrar pago</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+
+    <div class="modal-body">
+      <p class="hint" id="pago-detalle"></p>
+
+      <div class="fila-doble">
+        <div>
+          <label for="pago-metodo">Método</label>
+          <select id="pago-metodo">
+            <option value="efectivo">Efectivo</option>
+            <option value="pago_movil">Pago móvil</option>
+            <option value="transferencia">Transferencia</option>
+            <option value="tarjeta">Tarjeta</option>
+          </select>
+        </div>
+        <div>
+          <label for="pago-origen">Origen</label>
+          <select id="pago-origen">
+            <option value="caja">En caja</option>
+            <option value="calle">Cobrado en la calle</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="fila-doble">
+        <div>
+          <label for="pago-monto">Monto en bolívares</label>
+          <input id="pago-monto" type="number" min="0.01" step="0.01" required>
+        </div>
+        <div>
+          <label for="pago-tasa">Tasa del día</label>
+          <input id="pago-tasa" type="number" min="0.0001" step="0.0001" required>
+        </div>
+      </div>
+
+      <div class="fila-doble">
+        <div>
+          <label for="pago-referencia">Referencia</label>
+          <input id="pago-referencia" type="text" placeholder="Número de operación">
+        </div>
+        <div>
+          <label for="pago-banco">Banco</label>
+          <input id="pago-banco" type="text" placeholder="Banco emisor">
+        </div>
+      </div>
+
+      <p class="hint">La factura queda a la tasa de la fecha de la venta. Si el pago cubre los bolívares a otra tasa, el sistema emite la nota por la diferencia.</p>
+      <p class="error" id="pago-error" hidden></p>
+    </div>
+
+    <footer class="modal-foot">
+      <button class="btn btn-outline" value="cancel" type="submit">Cancelar</button>
+      <button class="btn btn-primary" type="button" id="pago-guardar">Registrar pago</button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- ============ MODAL DESPACHAR PEDIDO ============ -->
+<dialog id="dlg-despacho" class="modal">
+  <form method="dialog" class="modal-card" id="form-despacho">
+    <header class="modal-head">
+      <h2>Despachar pedido</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+
+    <div class="modal-body">
+      <label for="desp-prestador">Prestador</label>
+      <select id="desp-prestador"></select>
+
+      <div class="fila-doble">
+        <div>
+          <label for="desp-chofer">Chofer</label>
+          <select id="desp-chofer"></select>
+        </div>
+        <div>
+          <label for="desp-camion">Camión</label>
+          <select id="desp-camion"></select>
+        </div>
+      </div>
+
+      <label for="desp-observaciones">Observaciones</label>
+      <input id="desp-observaciones" type="text" placeholder="Opcional">
+
+      <p class="error" id="desp-error" hidden></p>
+    </div>
+
+    <footer class="modal-foot">
+      <button class="btn btn-outline" value="cancel" type="submit">Cancelar</button>
+      <button class="btn btn-primary" type="button" id="desp-guardar">Despachar</button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- ============ MODAL NUEVO PEDIDO ============ -->
+<dialog id="dlg-pedido" class="modal">
+  <form method="dialog" class="modal-card" id="form-pedido">
+    <header class="modal-head">
+      <h2>Nuevo pedido</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+
+    <div class="modal-body">
+      <label for="ped-cliente">Cliente</label>
+      <select id="ped-cliente" required></select>
+
+      <div class="fila-doble">
+        <div id="ped-planta-wrap">
+          <label for="ped-planta">Planta que despacha</label>
+          <select id="ped-planta" required></select>
+        </div>
+        <div>
+          <label for="ped-pago">Condición de pago</label>
+          <select id="ped-pago">
+            <option value="contado">Contado</option>
+            <option value="credito">Crédito</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="fila-doble" id="ped-cobro-wrap">
+        <div>
+          <label for="ped-metodo">Forma de pago</label>
+          <select id="ped-metodo">
+            <option value="efectivo">Efectivo</option>
+            <option value="pago_movil">Pago móvil</option>
+            <option value="transferencia">Transferencia</option>
+            <option value="tarjeta">Tarjeta</option>
+          </select>
+        </div>
+        <div>
+          <label for="ped-origen">Dónde se cobra</label>
+          <select id="ped-origen">
+            <option value="caja">En caja</option>
+            <option value="calle">En la calle</option>
+          </select>
+        </div>
+      </div>
+      <p class="hint" id="ped-cobro-hint">El contado se registra pagado al facturar: el efectivo entra a la caja del día.</p>
+
+      <div class="lineas-head">
+        <h3>Líneas del pedido</h3>
+        <button type="button" class="btn btn-sm btn-outline" id="btn-linea">Agregar línea</button>
+      </div>
+      <div id="ped-lineas"></div>
+
+      <div class="total-caja">
+        <span>Total</span>
+        <strong id="ped-total">$ 0,00</strong>
+      </div>
+
+      <label for="ped-observaciones">Observaciones</label>
+      <input id="ped-observaciones" type="text" placeholder="Opcional">
+    </div>
+
+    <footer class="modal-foot">
+      <button class="btn btn-outline" value="cancel" type="submit">Cancelar</button>
+      <button class="btn btn-primary" type="button" id="btn-guardar-pedido">Crear pedido</button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- ============ MODAL NUEVO USUARIO ============ -->
+<dialog id="dlg-usuario" class="modal">
+  <form method="dialog" class="modal-card" id="form-usuario">
+    <header class="modal-head">
+      <h2>Nuevo usuario</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+
+    <div class="modal-body">
+      <label for="nu-nombre">Nombre y apellido</label>
+      <input id="nu-nombre" type="text" required placeholder="Ej. Reynier Lunar">
+
+      <label for="nu-correo">Correo</label>
+      <input id="nu-correo" type="email" required placeholder="persona@ejemplo.com" autocomplete="off">
+
+      <label for="nu-rol">Rol</label>
+      <select id="nu-rol" required></select>
+
+      <div id="nu-planta-wrap">
+        <label for="nu-planta">Planta</label>
+        <select id="nu-planta"></select>
+        <p class="hint" id="nu-planta-hint"></p>
+      </div>
+
+      <label for="nu-clave">Clave temporal</label>
+      <div class="pass-wrap">
+        <input id="nu-clave" type="text" minlength="6" required placeholder="Mínimo 6 caracteres"
+               autocomplete="new-password">
+        <button type="button" class="ghost-mini" id="btn-generar">Generar</button>
+      </div>
+      <p class="hint">Se la das a la persona para que entre la primera vez. Después la cambia.</p>
+
+      <p id="nu-error" class="error" role="alert" hidden></p>
+    </div>
+
+    <footer class="modal-foot">
+      <button type="button" class="btn btn-outline" id="nu-cancelar">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="nu-guardar">Crear usuario</button>
+    </footer>
+  </form>
+</dialog>
+
+
+<!-- ============ MODAL CLIENTE ============ -->
+<dialog id="dlg-cliente" class="modal">
+  <form method="dialog" class="modal-card" id="form-cliente">
+    <header class="modal-head">
+      <h2 id="cli-titulo">Nuevo cliente</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+
+    <div class="modal-body">
+      <label for="cli-nombre">Nombre o razón social</label>
+      <input id="cli-nombre" type="text" required placeholder="Ej. Panadería El Trigal">
+
+      <div class="fila-doble">
+        <div>
+          <label for="cli-codigo">Código</label>
+          <input id="cli-codigo" type="text" required placeholder="CL-0001">
+        </div>
+        <div>
+          <label for="cli-segmento">Segmento</label>
+          <select id="cli-segmento" required></select>
+        </div>
+      </div>
+
+      <div class="fila-doble">
+        <div>
+          <label for="cli-rif">RIF</label>
+          <input id="cli-rif" type="text" placeholder="J-12345678-9">
+        </div>
+        <div>
+          <label for="cli-cedula">Cédula</label>
+          <input id="cli-cedula" type="text" placeholder="V-12345678">
+        </div>
+      </div>
+
+      <div class="fila-doble">
+        <div>
+          <label for="cli-telefono">Teléfono</label>
+          <input id="cli-telefono" type="tel" placeholder="0414-1234567">
+        </div>
+        <div>
+          <label for="cli-planta">Planta de atención</label>
+          <select id="cli-planta"></select>
+        </div>
+      </div>
+
+      <label for="cli-correo">Correo</label>
+      <input id="cli-correo" type="email" placeholder="cliente@ejemplo.com">
+
+      <label for="cli-direccion">Dirección</label>
+      <input id="cli-direccion" type="text" placeholder="Calle, sector, referencia">
+
+      <div class="credito-caja">
+        <label class="check-linea" for="cli-credito">
+          <input id="cli-credito" type="checkbox">
+          <span>Vende a crédito</span>
+        </label>
+        <p class="hint" id="cli-credito-hint">Solo un cliente del segmento comercial puede tener crédito.</p>
+        <div id="cli-limite-wrap">
+          <label for="cli-limite">Límite de crédito (USD)</label>
+          <input id="cli-limite" type="number" min="0" step="0.01" placeholder="0,00">
+        </div>
+      </div>
+
+      <p id="cli-error" class="error" role="alert" hidden></p>
+    </div>
+
+    <footer class="modal-foot">
+      <button type="button" class="btn btn-outline" id="cli-cancelar">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="cli-guardar">Guardar cliente</button>
+    </footer>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="app.js?v=20261221-15"></script>
+</body>
+</html>
