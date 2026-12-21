@@ -933,6 +933,7 @@ async function abrirModalPedido() {
     .map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('');
 
   $('#btn-linea').onclick = agregarLineaPedido;
+  $('#btn-guardar-pedido').onclick = guardarPedido;
   agregarLineaPedido();
   dlg.showModal();
 }
