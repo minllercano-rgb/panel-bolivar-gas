@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bolívar Gas · Choferes</title>
+<meta name="theme-color" content="#14653a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/isotipo.png">
+<link rel="stylesheet" href="styles.css?v=20261221-1">
+</head>
+<body>
+
+<!-- ================= ENTRADA ================= -->
+<section id="v-entrada" class="pantalla entrada" hidden>
+  <div class="marca">
+    <img src="assets/logo.png" alt="Bolívar Gas" class="logo">
+    <h1>Bolívar Gas</h1>
+    <p>Despachos del día</p>
+  </div>
+
+  <form id="form-entrada" class="tarjeta" autocomplete="on">
+    <label for="en-doc">Cédula</label>
+    <input id="en-doc" name="documento" type="text" inputmode="numeric" autocomplete="username"
+           placeholder="V-12345678" required>
+
+    <label for="en-clave">Clave</label>
+    <div class="con-boton">
+      <input id="en-clave" name="clave" type="password" autocomplete="current-password"
+             placeholder="Tu clave" required>
+      <button type="button" class="mini" data-ver="en-clave">Ver</button>
+    </div>
+
+    <p id="en-error" class="error" role="alert" hidden></p>
+
+    <button type="submit" class="btn primario bloque" id="en-entrar">Entrar</button>
+    <p class="nota">Si no tienes clave, pídesela al administrador.</p>
+  </form>
+</section>
+
+<!-- ================= LISTA ================= -->
+<section id="v-lista" class="pantalla app" hidden>
+  <header class="barra">
+    <img src="assets/logo.png" alt="" class="logo-mini">
+    <div class="barra-txt">
+      <strong id="ap-nombre">—</strong>
+      <small id="ap-fecha">—</small>
+    </div>
+    <button type="button" class="mini" id="ap-salir">Salir</button>
+  </header>
+
+  <div id="cola-aviso" class="aviso-cola" hidden></div>
+
+  <main id="lista-main">
+    <div class="resumen" id="resumen"></div>
+    <div id="despachos" class="lista"></div>
+  </main>
+
+  <button type="button" class="btn contorno bloque recargar" id="btn-recargar">Actualizar</button>
+</section>
+
+<!-- ================= DETALLE / CIERRE ================= -->
+<section id="v-detalle" class="pantalla app" hidden>
+  <header class="barra">
+    <button type="button" class="volver" id="det-volver" aria-label="Volver">‹</button>
+    <div class="barra-txt">
+      <strong id="det-pedido">—</strong>
+      <small id="det-cliente">—</small>
+    </div>
+  </header>
+
+  <main id="detalle-main">
+    <div class="tarjeta">
+      <dl class="datos" id="det-datos"></dl>
+      <div id="det-lineas" class="lineas"></div>
+      <div class="total"><span>Monto del despacho</span><strong id="det-monto">—</strong></div>
+      <p class="ayuda">El precio lo puso la planta. Aquí solo se anota lo que entregaste y lo que cobraste.</p>
+    </div>
+
+    <div class="tarjeta">
+      <h2 class="titulo">¿Se entregó?</h2>
+      <div class="opciones" role="radiogroup" aria-label="Resultado">
+        <label class="opcion"><input type="radio" name="resultado" value="si" checked>
+          <span><strong>Entregado</strong><small>Anota lo entregado y lo cobrado</small></span></label>
+        <label class="opcion"><input type="radio" name="resultado" value="no">
+          <span><strong>No se pudo entregar</strong><small>Queda el motivo para la planta</small></span></label>
+      </div>
+    </div>
+
+    <div class="tarjeta" id="bloque-entrega">
+      <h2 class="titulo">Lo que entregaste</h2>
+      <div id="det-entrega" class="lineas"></div>
+
+      <label for="det-metodo">¿Cómo cobraste?</label>
+      <select id="det-metodo">
+        <option value="efectivo">Efectivo</option>
+        <option value="pago_movil">Pago móvil</option>
+        <option value="transferencia">Transferencia</option>
+        <option value="tarjeta">Punto de venta</option>
+      </select>
+
+      <label for="det-cobrado">Monto cobrado (USD)</label>
+      <input id="det-cobrado" type="number" inputmode="decimal" min="0" step="0.01" value="0">
+
+      <p id="det-error" class="error" role="alert" hidden></p>
+      <button type="button" class="btn primario bloque" id="det-cerrar">Cerrar despacho</button>
+    </div>
+
+    <div class="tarjeta" id="bloque-motivo" hidden>
+      <h2 class="titulo">¿Por qué no se entregó?</h2>
+      <textarea id="det-motivo" rows="3" placeholder="Ej. Cliente cerrado, no había quien recibiera"></textarea>
+      <p id="det-error2" class="error" role="alert" hidden></p>
+      <button type="button" class="btn peligro bloque" id="det-no-entregado">Marcar no entregado</button>
+    </div>
+  </main>
+</section>
+
+<div id="aviso" class="aviso" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js?v=20261221-1"></script>
+</body>
+</html>
