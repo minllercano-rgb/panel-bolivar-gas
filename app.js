@@ -2017,12 +2017,12 @@ async function cargarReporte(clave) {
   }).join(' · ');
 
   let totalesExtra = '';
-  if (r.granel) {
-    const res = await cargarGranel(desde, hasta);
-    filas = res.data || [];
-    estado.granelTotales = res.totales || null;
-    error = res.error;
-  } else if (r.rubros) {
+  if (r.granel && estado.granelTotales) {
+    const t = estado.granelTotales;
+    totalesExtra = `Granel del período: ${fmtNum(t.litros, 3)} L · $ ${fmtNum(t.usd, 2)} · Bs ${fmtNum(t.bs, 2)}`
+      + ` · ${t.despachos} línea(s) de despacho`;
+  }
+  if (r.rubros) {
     const porBloque = (nombre) => filas.filter(f => f.bloque === nombre)
       .reduce((s, f) => s + Number(f.usd || 0), 0);
     const rec = porBloque('Recarga'), gra = porBloque('Granel');
