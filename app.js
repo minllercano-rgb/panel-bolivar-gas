@@ -185,6 +185,7 @@ function pintarVista() {
   else if (estado.vista === 'tarifas') pintarTarifas();
   else if (estado.vista === 'clientes') pintarClientes();
   else if (estado.vista === 'pedidos') pintarPedidos();
+  else if (estado.vista === 'ventas') pintarVentas();
 }
 
 function avisoSinPerfil() {
@@ -853,8 +854,12 @@ function pintarTablaPedidos(filtro) {
   const filas = lista.map(p => {
     const est = ESTADO_PEDIDO[p.estado] || { etiqueta: p.estado, clase: 'neutral' };
     const acciones = [];
-    if (p.estado === 'pendiente') acciones.push(`<button class="btn btn-sm btn-outline" data-estado="${p.id}" data-nuevo="en_despacho">En despacho</button>`);
-    if (p.estado === 'en_despacho') acciones.push(`<button class="btn btn-sm btn-outline" data-estado="${p.id}" data-nuevo="entregado">Entregado</button>`);
+    if (p.estado === 'pendiente') {
+      acciones.push(`<button class="btn btn-sm btn-outline" data-despachar="${p.id}">Despachar</button>`);
+      acciones.push(`<button class="btn btn-sm btn-outline" data-entregar="${p.id}">Entregado</button>`);
+    }
+    if (p.estado === 'en_despacho') acciones.push(`<button class="btn btn-sm btn-outline" data-entregar="${p.id}">Entregado</button>`);
+    if (p.estado === 'entregado') acciones.push(`<button class="btn btn-sm btn-primary" data-facturar="${p.id}">Facturar</button>`);
     if (p.estado === 'pendiente' || p.estado === 'en_despacho') acciones.push(`<button class="btn btn-sm btn-danger" data-anular="${p.id}">Anular</button>`);
 
     return `<tr>
@@ -880,16 +885,31 @@ function pintarTablaPedidos(filtro) {
     </div>
     <p class="hint" style="padding:12px 16px 16px">${lista.length} de ${estado.pedidos.length} pedidos.</p>`;
 
-  cont.querySelectorAll('button[data-estado]').forEach(b =>
-    b.addEventListener('click', () => cambiarEstadoPedido(b.dataset.estado, b.dataset.nuevo)));
+  cont.querySelectorAll('button[data-despachar]').forEach(b =>
+    b.addEventListener('click', () => abrirModalDespacho(b.dataset.despachar)));
+  cont.querySelectorAll('button[data-entregar]').forEach(b =>
+    b.addEventListener('click', () => entregarPedido(b.dataset.entregar)));
+  cont.querySelectorAll('button[data-facturar]').forEach(b =>
+    b.addEventListener('click', () => facturarPedido(b.dataset.facturar)));
   cont.querySelectorAll('button[data-anular]').forEach(b =>
     b.addEventListener('click', () => anularPedido(b.dataset.anular)));
 }
 
-async function cambiarEstadoPedido(id, nuevo) {
-  const { error } = await sb.from('pedido').update({ estado: nuevo }).eq('id', id);
+async function entregarPedido(id) {
+  const { error } = await sb.rpc('fn_entregar_pedido', { p_pedido_id: id });
   if (error) { toast(traducirError(error), 'err'); return; }
-  toast('Pedido actualizado.');
+  toast('Pedido entregado.');
+  cargarPedidos();
+}
+
+async function facturarPedido(id) {
+  const p = (estado.pedidos || []).find(x => x.id === id);
+  const etiqueta = p ? p.numero_visible : 'el pedido';
+  if (!window.confirm('¿Facturar ' + etiqueta + '? Se crea la venta con los precios del pedido y sale el gas del tanque.')) return;
+
+  const { error } = await sb.rpc('fn_facturar_pedido', { p_pedido_id: id });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Pedido facturado. La venta ya está registrada.');
   cargarPedidos();
 }
 
@@ -897,14 +917,67 @@ async function anularPedido(id) {
   const motivo = window.prompt('Motivo de la anulación');
   if (motivo === null) return;
   if (motivo.trim().length < 5) { toast('El motivo es obligatorio.', 'err'); return; }
-  const { error } = await sb.from('pedido').update({
-    estado: 'anulado',
-    anulado_por: estado.sesion.user.id,
-    anulado_en: new Date().toISOString(),
-    motivo_anulacion: motivo.trim()
-  }).eq('id', id);
+  const { error } = await sb.rpc('fn_anular_pedido', { p_pedido_id: id, p_motivo: motivo.trim() });
   if (error) { toast(traducirError(error), 'err'); return; }
   toast('Pedido anulado.');
+  cargarPedidos();
+}
+
+async function abrirModalDespacho(pedidoId) {
+  estado.pedidoDespacho = pedidoId;
+  const [{ data: prestadores }, { data: choferes }, { data: camiones }] = await Promise.all([
+    sb.from('prestador').select('id, nombre, tipo').eq('activo', true).order('nombre'),
+    sb.from('chofer').select('id, nombre, prestador_id, comision_pct').eq('activo', true).order('nombre'),
+    sb.from('camion').select('id, placa, prestador_id').eq('activo', true).order('placa')
+  ]);
+  estado.prestadores = prestadores || [];
+  estado.choferes = choferes || [];
+  estado.camiones = camiones || [];
+
+  $('#desp-prestador').innerHTML = estado.prestadores
+    .map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('');
+  actualizarChoferesDespacho();
+  $('#desp-error').hidden = true;
+  $('#dlg-despacho').showModal();
+}
+
+function actualizarChoferesDespacho() {
+  const prestadorId = $('#desp-prestador').value;
+  const choferes = (estado.choferes || []).filter(c => !c.prestador_id || c.prestador_id === prestadorId);
+  $('#desp-chofer').innerHTML = choferes.length
+    ? choferes.map(c => `<option value="${c.id}">${escapar(c.nombre)}</option>`).join('')
+    : '<option value="">Sin choferes de este prestador</option>';
+
+  const camiones = (estado.camiones || []).filter(c => c.prestador_id === prestadorId);
+  $('#desp-camion').innerHTML = '<option value="">Sin camión</option>' +
+    camiones.map(c => `<option value="${c.id}">${escapar(c.placa)}</option>`).join('');
+}
+
+async function guardarDespacho() {
+  const err = $('#desp-error');
+  mostrarError(err, '');
+  const choferId = $('#desp-chofer').value;
+  if (!choferId) return mostrarError(err, 'Elige un chofer.');
+
+  const btn = $('#desp-guardar');
+  btn.disabled = true;
+  btn.textContent = 'Despachando…';
+
+  const { error } = await sb.rpc('fn_despachar_pedido', {
+    p_pedido_id: estado.pedidoDespacho,
+    p_prestador_id: $('#desp-prestador').value,
+    p_chofer_id: choferId,
+    p_camion_id: $('#desp-camion').value || null,
+    p_observaciones: $('#desp-observaciones').value.trim() || null
+  });
+
+  btn.disabled = false;
+  btn.textContent = 'Despachar';
+
+  if (error) return mostrarError(err, traducirError(error));
+
+  $('#dlg-despacho').close();
+  toast('Pedido en despacho.');
   cargarPedidos();
 }
 
@@ -932,6 +1005,8 @@ async function abrirModalPedido() {
   $('#ped-planta').innerHTML = estado.plantas
     .map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('');
 
+  $('#desp-prestador').onchange = actualizarChoferesDespacho;
+  $('#desp-guardar').onclick = guardarDespacho;
   $('#btn-linea').onclick = agregarLineaPedido;
   $('#btn-guardar-pedido').onclick = guardarPedido;
   agregarLineaPedido();
@@ -1112,6 +1187,90 @@ async function guardarPedido() {
   $('#dlg-pedido').close();
   toast('Pedido creado.');
   cargarPedidos();
+}
+
+/* ------------------------------------------------------------------- ventas */
+
+const TIPO_VENTA = { recarga: 'Recarga', granel: 'Granel', cilindro_nuevo: 'Cilindro nuevo' };
+
+function pintarVentas() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Ventas</h1>
+        <p>Lo facturado, con su monto, su tipo y cómo se pagó.</p>
+      </div>
+    </div>
+    ${avisoSinPerfil()}
+    <div class="buscador">
+      <input id="buscar-venta" type="search" placeholder="Buscar por número, cliente o tipo…" aria-label="Buscar venta">
+    </div>
+    <div class="card" id="lista-ventas"><div class="skel">Cargando ventas…</div></div>`;
+
+  $('#buscar-venta').addEventListener('input', (e) => pintarTablaVentas(e.target.value));
+  cargarVentas();
+}
+
+async function cargarVentas() {
+  const cont = $('#lista-ventas');
+  if (!cont) return;
+
+  const { data, error } = await sb
+    .from('venta')
+    .select('id, numero_visible, fecha_negocio, tipo, condicion_pago, monto_usd, monto_ves, estado, cliente:cliente_id(nombre, codigo), planta:planta_id(nombre)')
+    .order('fecha_negocio', { ascending: false })
+    .order('numero', { ascending: false })
+    .limit(200);
+
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar las ventas.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  estado.ventas = data || [];
+  const b = $('#buscar-venta');
+  pintarTablaVentas(b ? b.value : '');
+}
+
+function pintarTablaVentas(filtro) {
+  const cont = $('#lista-ventas');
+  if (!cont) return;
+
+  const q = String(filtro || '').trim().toLowerCase();
+  const lista = (estado.ventas || []).filter(v => {
+    if (!q) return true;
+    return [v.numero_visible, v.cliente && v.cliente.nombre, v.cliente && v.cliente.codigo,
+            TIPO_VENTA[v.tipo] || v.tipo].some(x => x && String(x).toLowerCase().includes(q));
+  });
+
+  if (!estado.ventas || !estado.ventas.length) {
+    cont.innerHTML = `<div class="empty">Todavía no hay ventas.<br><small>Se crean al facturar un pedido.</small></div>`;
+    return;
+  }
+  if (!lista.length) {
+    cont.innerHTML = `<div class="empty">Ninguna venta coincide con “${escapar(filtro)}”.</div>`;
+    return;
+  }
+
+  const filas = lista.map(v => `<tr>
+      <td class="cell-main" data-label="Venta">
+        <div class="cell-name">${escapar(v.numero_visible || '—')}</div>
+        <div class="cell-mail">${escapar(v.cliente ? v.cliente.nombre : '—')}</div>
+      </td>
+      <td data-label="Tipo"><span class="badge neutral">${TIPO_VENTA[v.tipo] || escapar(v.tipo)}</span></td>
+      <td data-label="Fecha">${fmtFechaCorta(v.fecha_negocio)}</td>
+      <td data-label="Pago"><span class="badge neutral">${v.condicion_pago === 'credito' ? 'Crédito' : 'Contado'}</span></td>
+      <td data-label="Monto">$ ${fmtNum(v.monto_usd, 2)}</td>
+      <td data-label="Estado"><span class="badge ${v.estado === 'anulada' ? 'off' : ''}">${v.estado === 'anulada' ? 'Anulada' : 'Emitida'}</span></td>
+    </tr>`).join('');
+
+  cont.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Venta</th><th>Tipo</th><th>Fecha</th><th>Pago</th><th>Monto</th><th>Estado</th></tr></thead>
+        <tbody>${filas}</tbody>
+      </table>
+    </div>
+    <p class="hint" style="padding:12px 16px 16px">${lista.length} de ${estado.ventas.length} ventas.</p>`;
 }
 
 /* ----------------------------------------------------------- nuevo usuario */

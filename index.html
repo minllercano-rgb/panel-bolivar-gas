@@ -78,8 +78,7 @@
       <button class="nav-item" data-vista="pedidos">
         <span class="nav-ico" aria-hidden="true">📋</span> Pedidos
       </button>
-      <div class="nav-sep">Próximamente</div>
-      <button class="nav-item" disabled title="Todavía no está construido">
+      <button class="nav-item" data-vista="ventas">
         <span class="nav-ico" aria-hidden="true">💵</span> Ventas
       </button>
     </nav>
@@ -90,6 +89,43 @@
   </div>
 </div>
 
+
+
+<!-- ============ MODAL DESPACHAR PEDIDO ============ -->
+<dialog id="dlg-despacho" class="modal">
+  <form method="dialog" class="modal-card" id="form-despacho">
+    <header class="modal-head">
+      <h2>Despachar pedido</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+
+    <div class="modal-body">
+      <label for="desp-prestador">Prestador</label>
+      <select id="desp-prestador"></select>
+
+      <div class="fila-doble">
+        <div>
+          <label for="desp-chofer">Chofer</label>
+          <select id="desp-chofer"></select>
+        </div>
+        <div>
+          <label for="desp-camion">Camión</label>
+          <select id="desp-camion"></select>
+        </div>
+      </div>
+
+      <label for="desp-observaciones">Observaciones</label>
+      <input id="desp-observaciones" type="text" placeholder="Opcional">
+
+      <p class="error" id="desp-error" hidden></p>
+    </div>
+
+    <footer class="modal-foot">
+      <button class="btn btn-outline" value="cancel" type="submit">Cancelar</button>
+      <button class="btn btn-primary" type="button" id="desp-guardar">Despachar</button>
+    </footer>
+  </form>
+</dialog>
 
 <!-- ============ MODAL NUEVO PEDIDO ============ -->
 <dialog id="dlg-pedido" class="modal">
