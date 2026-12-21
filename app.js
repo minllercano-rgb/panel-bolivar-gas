@@ -1809,8 +1809,13 @@ function pintarReportes() {
       b.classList.remove('btn-outline'); b.classList.add('btn-primary');
       cargarReporte(b.dataset.rep);
     }));
-  $('#rep-desde').addEventListener('change', () => cargarReporte(estado.reporteActual || 'ventas'));
-  $('#rep-hasta').addEventListener('change', () => cargarReporte(estado.reporteActual || 'ventas'));
+  let temporizadorFechas = null;
+  const recargarPorFecha = () => {
+    clearTimeout(temporizadorFechas);
+    temporizadorFechas = setTimeout(() => cargarReporte(estado.reporteActual || 'ventas'), 250);
+  };
+  $('#rep-desde').addEventListener('change', recargarPorFecha);
+  $('#rep-hasta').addEventListener('change', recargarPorFecha);
 
   document.addEventListener('click', (e) => {
     if (e.target && e.target.id === 'rep-exportar') exportarReporte();
@@ -1996,6 +2001,7 @@ const PAGINA_API = 500; // el proyecto devuelve como máximo 500 filas por petic
 // El tope por petición del proyecto es 500 filas, así que se pide día por día.
 async function traerPorDias(fuente, campoFecha, desde, hasta) {
   const filas = [];
+  let ultimoError = null;
   const cursor = new Date(desde + 'T12:00:00');
   const fin = new Date(hasta + 'T12:00:00');
   while (cursor <= fin) {
@@ -2005,7 +2011,7 @@ async function traerPorDias(fuente, campoFecha, desde, hasta) {
       const { data, error } = await sb.from(fuente).select('*')
         .eq(campoFecha, dia)
         .range(salto, salto + PAGINA_API - 1);
-      if (error) return { data: filas, error };
+      if (error) { ultimoError = error; break; }
       const lote = data || [];
       filas.push(...lote);
       if (lote.length < PAGINA_API) break;
@@ -2013,7 +2019,7 @@ async function traerPorDias(fuente, campoFecha, desde, hasta) {
     }
     cursor.setDate(cursor.getDate() + 1);
   }
-  return { data: filas, error: null };
+  return { data: filas, error: filas.length ? null : ultimoError };
 }
 
 async function traerTodo(construir, tope = 20000) {
