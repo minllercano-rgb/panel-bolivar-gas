@@ -635,14 +635,14 @@ function pintarTablaClientes(filtro) {
       <td data-label="Planta">${escapar(c.planta ? c.planta.nombre : '—')}</td>
       <td data-label="Pago">${credito}</td>
       <td data-label="Estado"><span class="badge ${c.activo ? '' : 'off'}">${c.activo ? 'Activo' : 'Inactivo'}</span></td>
-      <td class="cell-actions" data-label="">${acciones}</td>
+      <td class="cell-actions" data-label="Acciones"><div class="acciones">${acciones}</div></td>
     </tr>`;
   }).join('');
 
   cont.innerHTML = `
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Cliente</th><th>Segmento</th><th>Teléfono</th><th>Planta</th><th>Pago</th><th>Estado</th><th></th></tr></thead>
+        <thead><tr><th>Cliente</th><th>Segmento</th><th>Teléfono</th><th>Planta</th><th>Pago</th><th>Estado</th><th class="th-acciones">Acciones</th></tr></thead>
         <tbody>${filas}</tbody>
       </table>
     </div>
@@ -867,14 +867,14 @@ function pintarTablaPedidos(filtro) {
       <td data-label="Pago"><span class="badge neutral">${p.condicion_pago === 'credito' ? 'Crédito' : 'Contado'}</span></td>
       <td data-label="Monto">$ ${fmtNum(p.monto_usd, 2)}</td>
       <td data-label="Estado"><span class="badge ${est.clase}">${est.etiqueta}</span></td>
-      <td class="cell-actions" data-label="">${acciones.join(' ')}</td>
+      <td class="cell-actions" data-label="Acciones"><div class="acciones">${acciones.join('')}</div></td>
     </tr>`;
   }).join('');
 
   cont.innerHTML = `
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Pedido</th><th>Planta</th><th>Fecha</th><th>Pago</th><th>Monto</th><th>Estado</th><th></th></tr></thead>
+        <thead><tr><th>Pedido</th><th>Planta</th><th>Fecha</th><th>Pago</th><th>Monto</th><th>Estado</th><th class="th-acciones">Acciones</th></tr></thead>
         <tbody>${filas}</tbody>
       </table>
     </div>

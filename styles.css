@@ -276,3 +276,12 @@ td.neg{color:var(--danger);font-weight:600;white-space:nowrap}
   .linea-pedido{grid-template-columns:1fr 1fr;gap:6px}
   .linea-pedido .lin-precio,.linea-pedido .lin-sub{text-align:left}
 }
+
+/* ---------- columna de acciones ---------- */
+th.th-acciones{text-align:right;white-space:nowrap}
+.acciones{display:flex;gap:6px;justify-content:flex-end;flex-wrap:nowrap;align-items:center}
+.acciones .btn{white-space:nowrap}
+td.cell-actions{white-space:nowrap}
+@media (max-width:820px){
+  .acciones{justify-content:flex-end}
+}
