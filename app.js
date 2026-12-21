@@ -158,7 +158,17 @@ async function entrarAlPanel(sesion) {
     : 'Sin rol asignado';
 
   await cargarCatalogos();
+  conectarAccionesFijas();
   pintarVista();
+}
+
+/* Los botones de los diálogos se conectan una sola vez, al entrar al panel. */
+function conectarAccionesFijas() {
+  const g = (id) => document.getElementById(id);
+  if (g('pago-guardar')) g('pago-guardar').onclick = guardarPago;
+  if (g('desp-guardar')) g('desp-guardar').onclick = guardarDespacho;
+  if (g('desp-prestador')) g('desp-prestador').onchange = actualizarChoferesDespacho;
+  if (g('btn-guardar-pedido')) g('btn-guardar-pedido').onclick = guardarPedido;
 }
 
 async function cargarCatalogos() {
@@ -186,6 +196,8 @@ function pintarVista() {
   else if (estado.vista === 'clientes') pintarClientes();
   else if (estado.vista === 'pedidos') pintarPedidos();
   else if (estado.vista === 'ventas') pintarVentas();
+  else if (estado.vista === 'cobros') pintarCobros();
+  else if (estado.vista === 'caja') pintarCaja();
 }
 
 function avisoSinPerfil() {
@@ -1005,10 +1017,8 @@ async function abrirModalPedido() {
   $('#ped-planta').innerHTML = estado.plantas
     .map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('');
 
-  $('#desp-prestador').onchange = actualizarChoferesDespacho;
-  $('#desp-guardar').onclick = guardarDespacho;
+  $('#pago-guardar').onclick = guardarPago;
   $('#btn-linea').onclick = agregarLineaPedido;
-  $('#btn-guardar-pedido').onclick = guardarPedido;
   agregarLineaPedido();
   dlg.showModal();
 }
@@ -1271,6 +1281,342 @@ function pintarTablaVentas(filtro) {
       </table>
     </div>
     <p class="hint" style="padding:12px 16px 16px">${lista.length} de ${estado.ventas.length} ventas.</p>`;
+}
+
+/* ------------------------------------------------------------------ cobros */
+
+const METODO_PAGO = {
+  efectivo: 'Efectivo',
+  pago_movil: 'Pago móvil',
+  transferencia: 'Transferencia',
+  tarjeta: 'Tarjeta'
+};
+
+function pintarCobros() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Cobros</h1>
+        <p>Lo que falta por cobrar y el registro de cada pago.</p>
+      </div>
+    </div>
+    ${avisoSinPerfil()}
+    <div class="buscador">
+      <input id="buscar-cobro" type="search" placeholder="Buscar por venta, cliente o estado…" aria-label="Buscar cobro">
+    </div>
+    <div class="card" id="lista-cobros"><div class="skel">Cargando ventas…</div></div>`;
+
+  $('#buscar-cobro').addEventListener('input', (e) => pintarTablaCobros(e.target.value));
+  cargarCobros();
+}
+
+async function cargarCobros() {
+  const cont = $('#lista-cobros');
+  if (!cont) return;
+
+  const { data, error } = await sb
+    .from('venta')
+    .select('id, numero_visible, fecha_negocio, tipo, condicion_pago, monto_usd, monto_ves, tasa_cambio, estado, cliente:cliente_id(nombre, codigo), cuenta_por_cobrar(saldo_usd, estado)')
+    .eq('estado', 'emitida')
+    .order('fecha_negocio', { ascending: false })
+    .order('numero', { ascending: false })
+    .limit(200);
+
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar las ventas.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  estado.cobros = data || [];
+  const b = $('#buscar-cobro');
+  pintarTablaCobros(b ? b.value : '');
+}
+
+function saldoDeVenta(v) {
+  const cxc = v.cuenta_por_cobrar;
+  if (!cxc) return null;              // venta de contado: no tiene cuenta
+  return Number(cxc.saldo_usd);
+}
+
+function pintarTablaCobros(filtro) {
+  const cont = $('#lista-cobros');
+  if (!cont) return;
+
+  const q = String(filtro || '').trim().toLowerCase();
+  const lista = (estado.cobros || []).filter(v => {
+    if (!q) return true;
+    const saldo = saldoDeVenta(v);
+    const est = v.condicion_pago === 'credito'
+      ? (saldo > 0 ? 'Por cobrar' : 'Pagada')
+      : 'Contado';
+    return [v.numero_visible, v.cliente && v.cliente.nombre, v.cliente && v.cliente.codigo, est]
+      .some(x => x && String(x).toLowerCase().includes(q));
+  });
+
+  if (!estado.cobros || !estado.cobros.length) {
+    cont.innerHTML = `<div class="empty">Todavía no hay ventas por cobrar.<br><small>Las ventas se crean al facturar un pedido.</small></div>`;
+    return;
+  }
+  if (!lista.length) {
+    cont.innerHTML = `<div class="empty">Ninguna venta coincide con “${escapar(filtro)}”.</div>`;
+    return;
+  }
+
+  const filas = lista.map(v => {
+    const saldo = saldoDeVenta(v);
+    const esCredito = v.condicion_pago === 'credito';
+    const estadoTxt = esCredito ? (saldo > 0 ? 'Por cobrar' : 'Pagada') : 'Contado';
+    const clase = esCredito ? (saldo > 0 ? 'solo' : '') : 'neutral';
+    const monto = esCredito && saldo !== null
+      ? `$ ${fmtNum(v.monto_usd, 2)} <span class="cell-mail">saldo $ ${fmtNum(saldo, 2)}</span>`
+      : `$ ${fmtNum(v.monto_usd, 2)}`;
+    return `<tr>
+      <td class="cell-main" data-label="Venta">
+        <div class="cell-name">${escapar(v.numero_visible || '—')}</div>
+        <div class="cell-mail">${escapar(v.cliente ? v.cliente.nombre : '—')}</div>
+      </td>
+      <td data-label="Fecha">${fmtFechaCorta(v.fecha_negocio)}</td>
+      <td data-label="Monto">${monto}</td>
+      <td data-label="Estado"><span class="badge ${clase}">${estadoTxt}</span></td>
+      <td class="cell-actions" data-label="Acciones"><div class="acciones">
+        ${(!esCredito || (saldo !== null && saldo > 0))
+          ? `<button class="btn btn-sm btn-primary" data-cobrar="${v.id}">Registrar pago</button>`
+          : ''}
+      </div></td>
+    </tr>`;
+  }).join('');
+
+  cont.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Venta</th><th>Fecha</th><th>Monto</th><th>Estado</th><th class="th-acciones">Acciones</th></tr></thead>
+        <tbody>${filas}</tbody>
+      </table>
+    </div>
+    <p class="hint" style="padding:12px 16px 16px">${lista.length} de ${estado.cobros.length} ventas.</p>`;
+
+  cont.querySelectorAll('button[data-cobrar]').forEach(b =>
+    b.addEventListener('click', () => abrirModalPago(b.dataset.cobrar)));
+}
+
+async function abrirModalPago(ventaId) {
+  const v = (estado.cobros || []).find(x => x.id === ventaId);
+  if (!v) return;
+
+  estado.ventaPago = v;
+  $('#pago-error').hidden = true;
+  $('#pago-referencia').value = '';
+  $('#pago-banco').value = '';
+  $('#pago-titulo').textContent = 'Registrar pago · ' + (v.numero_visible || '');
+  $('#pago-detalle').textContent = (v.cliente ? v.cliente.nombre : '') +
+    ' · total $ ' + fmtNum(v.monto_usd, 2) +
+    (v.condicion_pago === 'credito' && saldoDeVenta(v) !== null ? ' · saldo $ ' + fmtNum(saldoDeVenta(v), 2) : '');
+
+  const { data: tasa } = await sb.rpc('fn_tasa', { p_fecha: hoyISO() });
+  const tasaNum = tasa ? Number(tasa) : null;
+  $('#pago-tasa').value = tasaNum ? tasaNum : '';
+  $('#pago-metodo').value = 'efectivo';
+  $('#pago-origen').value = 'caja';
+
+  const saldo = saldoDeVenta(v);
+  const baseUsd = v.condicion_pago === 'credito' && saldo !== null ? saldo : Number(v.monto_usd);
+  $('#pago-monto').value = tasaNum ? (Math.round(baseUsd * tasaNum * 100) / 100).toFixed(2) : '';
+
+  $('#dlg-pago').showModal();
+}
+
+async function guardarPago() {
+  const err = $('#pago-error');
+  mostrarError(err, '');
+  const v = estado.ventaPago;
+  if (!v) return mostrarError(err, 'No hay venta seleccionada.');
+
+  const monto = parseFloat($('#pago-monto').value || '0');
+  const tasa = parseFloat($('#pago-tasa').value || '0');
+  if (!(monto > 0)) return mostrarError(err, 'El monto en bolívares debe ser mayor que cero.');
+  if (!(tasa > 0)) return mostrarError(err, 'La tasa debe ser mayor que cero.');
+
+  const btn = $('#pago-guardar');
+  btn.disabled = true;
+  btn.textContent = 'Registrando…';
+
+  const { error } = await sb.rpc('fn_registrar_pago', {
+    p_venta_id: v.id,
+    p_metodo: $('#pago-metodo').value,
+    p_monto_ves: monto,
+    p_tasa: tasa,
+    p_referencia: $('#pago-referencia').value.trim() || null,
+    p_banco: $('#pago-banco').value.trim() || null,
+    p_origen: $('#pago-origen').value
+  });
+
+  btn.disabled = false;
+  btn.textContent = 'Registrar pago';
+
+  if (error) return mostrarError(err, traducirError(error));
+
+  $('#dlg-pago').close();
+  toast('Pago registrado.');
+  cargarCobros();
+}
+
+/* --------------------------------------------------------------------- caja */
+
+function pintarCaja() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Caja</h1>
+        <p>Apertura, cierre del día por planta y cierre general.</p>
+      </div>
+      <div class="spacer"></div>
+      <div class="caja-fecha">
+        <label for="caja-fecha">Día</label>
+        <input id="caja-fecha" type="date" value="${hoyISO()}">
+      </div>
+    </div>
+    ${avisoSinPerfil()}
+    <div id="caja-plantas" class="grid-tanques"><div class="skel">Cargando caja…</div></div>
+    <div class="card" id="caja-general" style="margin-top:16px"></div>`;
+
+  $('#caja-fecha').addEventListener('change', cargarCaja);
+  cargarCaja();
+}
+
+async function cargarCaja() {
+  const cont = $('#caja-plantas');
+  if (!cont) return;
+  const fecha = $('#caja-fecha').value || hoyISO();
+
+  const [{ data: aperturas }, { data: cierres }, { data: ventasDia }, { data: general }] = await Promise.all([
+    sb.from('caja_apertura').select('id, planta_id, monto_inicial_ves, abierta_en').eq('fecha', fecha),
+    sb.from('cierre_planta').select('id, planta_id, estado, diferencia_ves, total_efectivo_esperado_ves, total_efectivo_contado_ves, total_ventas_usd, total_ventas_ves, justificacion').eq('fecha', fecha),
+    sb.from('venta').select('planta_id, monto_usd, monto_ves, condicion_pago').eq('fecha_negocio', fecha).eq('estado', 'emitida'),
+    sb.from('cierre_general').select('id, fecha, estado, diferencia_ves, total_ventas_usd, total_ventas_ves').eq('fecha', fecha).maybeSingle()
+  ]);
+
+  estado.caja = {
+    fecha,
+    aperturas: aperturas || [],
+    cierres: cierres || [],
+    ventas: ventasDia || [],
+    general: general || null
+  };
+
+  const filas = (estado.plantas || []).map(p => {
+    const ap = estado.caja.aperturas.find(a => a.planta_id === p.id);
+    const ci = estado.caja.cierres.find(c => c.planta_id === p.id);
+    const ventasP = estado.caja.ventas.filter(v => v.planta_id === p.id);
+    const totalUsd = ventasP.reduce((s, v) => s + Number(v.monto_usd || 0), 0);
+    const contadoVes = ventasP.filter(v => v.condicion_pago === 'contado')
+      .reduce((s, v) => s + Number(v.monto_ves || 0), 0);
+
+    let estadoTxt = 'Sin abrir';
+    let clase = 'neutral';
+    if (ap && !ci) { estadoTxt = 'Abierta'; clase = 'solo'; }
+    if (ci) {
+      estadoTxt = ci.estado === 'cerrado' ? 'Cerrada' : 'Cerrada con diferencia';
+      clase = ci.estado === 'cerrado' ? '' : 'off';
+    }
+
+    const acciones = [];
+    if (!ap) acciones.push(`<button class="btn btn-sm btn-outline" data-abrir="${p.id}">Abrir caja</button>`);
+    if (ap && (!ci || ci.estado !== 'cerrado')) {
+      acciones.push(`<button class="btn btn-sm btn-primary" data-cerrar="${p.id}">Cerrar el día</button>`);
+    }
+
+    return `<div class="card tanque-card">
+      <div class="tanque-top">
+        <div>
+          <div class="tanque-planta">${escapar(p.nombre)}</div>
+          <div class="tanque-codigo">${escapar(p.codigo)}</div>
+        </div>
+        <span class="badge ${clase}">${estadoTxt}</span>
+      </div>
+      <div class="tanque-nivel">$ ${fmtNum(totalUsd, 2)}</div>
+      <div class="tanque-sub">${ventasP.length} venta(s) del día</div>
+      <div class="tanque-sub">Contado: Bs ${fmtNum(contadoVes, 2)}</div>
+      <div class="tanque-sub">Apertura: Bs ${fmtNum(ap ? ap.monto_inicial_ves : 0, 2)}</div>
+      ${ci ? `<div class="tanque-sub">Esperado Bs ${fmtNum(ci.total_efectivo_esperado_ves, 2)} · contado Bs ${fmtNum(ci.total_efectivo_contado_ves, 2)}</div>
+              <div class="tanque-sub">Diferencia Bs ${fmtNum(ci.diferencia_ves, 2)}</div>` : ''}
+      <div class="acciones" style="margin-top:10px">${acciones.join('')}</div>
+    </div>`;
+  }).join('');
+
+  cont.innerHTML = filas || '<div class="empty">No hay plantas activas.</div>';
+
+  cont.querySelectorAll('button[data-abrir]').forEach(b =>
+    b.addEventListener('click', () => abrirCaja(b.dataset.abrir)));
+  cont.querySelectorAll('button[data-cerrar]').forEach(b =>
+    b.addEventListener('click', () => cerrarPlanta(b.dataset.cerrar)));
+
+  const gen = $('#caja-general');
+  const g = estado.caja.general;
+  gen.innerHTML = `
+    <div class="kardex-head">
+      <div>
+        <h2>Cierre general del día</h2>
+        <p>${g ? (g.estado === 'cerrado' ? 'Cerrado' : 'Abierto') : 'Sin cerrar'}${g ? ` · ventas $ ${fmtNum(g.total_ventas_usd, 2)} · diferencia Bs ${fmtNum(g.diferencia_ves, 2)}` : ''}</p>
+      </div>
+      ${estado.esAdmin ? `<button class="btn btn-primary" id="btn-cerrar-general">Cerrar el día</button>` : ''}
+    </div>
+    <p class="hint" style="padding:0 16px 16px">Sólo se puede cerrar cuando las cuatro plantas están cerradas.</p>`;
+
+  if (estado.esAdmin && $('#btn-cerrar-general')) {
+    $('#btn-cerrar-general').addEventListener('click', cerrarGeneral);
+  }
+}
+
+async function abrirCaja(plantaId) {
+  const monto = window.prompt('Monto inicial en caja (bolívares)', '0');
+  if (monto === null) return;
+  const valor = parseFloat(monto || '0');
+  if (isNaN(valor) || valor < 0) { toast('Monto inválido.', 'err'); return; }
+
+  const { error } = await sb.rpc('fn_abrir_caja', {
+    p_planta_id: plantaId,
+    p_fecha: estado.caja.fecha,
+    p_monto_inicial_ves: valor
+  });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Caja abierta.');
+  cargarCaja();
+}
+
+async function cerrarPlanta(plantaId) {
+  const contado = window.prompt('Efectivo contado en caja (bolívares)', '0');
+  if (contado === null) return;
+  const valor = parseFloat(contado || '0');
+  if (isNaN(valor) || valor < 0) { toast('Monto inválido.', 'err'); return; }
+
+  const justificacion = window.prompt('Si hay diferencia, escribe la justificación (mínimo 10 caracteres). Si no hay diferencia, deja vacío.', '');
+  if (justificacion === null) return;
+
+  const { data, error } = await sb.rpc('fn_cerrar_planta', {
+    p_planta_id: plantaId,
+    p_fecha: estado.caja.fecha,
+    p_efectivo_contado_ves: valor,
+    p_justificacion: justificacion.trim() ? justificacion.trim() : null
+  });
+
+  if (error) { toast(traducirError(error), 'err'); return; }
+
+  const fila = Array.isArray(data) ? data[0] : data;
+  if (fila && fila.estado_cierre === 'cerrado') {
+    toast('Planta cerrada. Diferencia Bs ' + fmtNum(fila.diferencia, 2) + '.');
+  } else if (fila) {
+    toast('Quedó con diferencia de Bs ' + fmtNum(fila.diferencia, 2) + ' sin justificar: no cierra.', 'err');
+  } else {
+    toast('Cierre registrado.');
+  }
+  cargarCaja();
+}
+
+async function cerrarGeneral() {
+  if (!window.confirm('¿Cerrar el día ' + estado.caja.fecha + '? Se bloquea si falta una planta o si queda una diferencia sin explicar.')) return;
+  const { error } = await sb.rpc('fn_cerrar_general', { p_fecha: estado.caja.fecha });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Día cerrado.');
+  cargarCaja();
 }
 
 /* ----------------------------------------------------------- nuevo usuario */

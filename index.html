@@ -81,6 +81,12 @@
       <button class="nav-item" data-vista="ventas">
         <span class="nav-ico" aria-hidden="true">💵</span> Ventas
       </button>
+      <button class="nav-item" data-vista="cobros">
+        <span class="nav-ico" aria-hidden="true">🧾</span> Cobros
+      </button>
+      <button class="nav-item" data-vista="caja">
+        <span class="nav-ico" aria-hidden="true">🗄️</span> Caja
+      </button>
     </nav>
 
     <main class="content" id="content">
@@ -90,6 +96,70 @@
 </div>
 
 
+
+
+<!-- ============ MODAL REGISTRAR PAGO ============ -->
+<dialog id="dlg-pago" class="modal">
+  <form method="dialog" class="modal-card" id="form-pago">
+    <header class="modal-head">
+      <h2 id="pago-titulo">Registrar pago</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+
+    <div class="modal-body">
+      <p class="hint" id="pago-detalle"></p>
+
+      <div class="fila-doble">
+        <div>
+          <label for="pago-metodo">Método</label>
+          <select id="pago-metodo">
+            <option value="efectivo">Efectivo</option>
+            <option value="pago_movil">Pago móvil</option>
+            <option value="transferencia">Transferencia</option>
+            <option value="tarjeta">Tarjeta</option>
+          </select>
+        </div>
+        <div>
+          <label for="pago-origen">Origen</label>
+          <select id="pago-origen">
+            <option value="caja">En caja</option>
+            <option value="calle">Cobrado en la calle</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="fila-doble">
+        <div>
+          <label for="pago-monto">Monto en bolívares</label>
+          <input id="pago-monto" type="number" min="0.01" step="0.01" required>
+        </div>
+        <div>
+          <label for="pago-tasa">Tasa del día</label>
+          <input id="pago-tasa" type="number" min="0.0001" step="0.0001" required>
+        </div>
+      </div>
+
+      <div class="fila-doble">
+        <div>
+          <label for="pago-referencia">Referencia</label>
+          <input id="pago-referencia" type="text" placeholder="Número de operación">
+        </div>
+        <div>
+          <label for="pago-banco">Banco</label>
+          <input id="pago-banco" type="text" placeholder="Banco emisor">
+        </div>
+      </div>
+
+      <p class="hint">La factura queda a la tasa de la fecha de la venta. Si el pago cubre los bolívares a otra tasa, el sistema emite la nota por la diferencia.</p>
+      <p class="error" id="pago-error" hidden></p>
+    </div>
+
+    <footer class="modal-foot">
+      <button class="btn btn-outline" value="cancel" type="submit">Cancelar</button>
+      <button class="btn btn-primary" type="button" id="pago-guardar">Registrar pago</button>
+    </footer>
+  </form>
+</dialog>
 
 <!-- ============ MODAL DESPACHAR PEDIDO ============ -->
 <dialog id="dlg-despacho" class="modal">

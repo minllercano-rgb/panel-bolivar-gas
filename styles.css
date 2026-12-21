@@ -285,3 +285,12 @@ td.cell-actions{white-space:nowrap}
 @media (max-width:820px){
   .acciones{justify-content:flex-end}
 }
+
+/* ---------- caja ---------- */
+.caja-fecha{display:flex;align-items:center;gap:10px}
+.caja-fecha label{margin:0;font-size:13px;color:var(--muted)}
+.caja-fecha input{min-height:40px;padding:8px 10px;width:auto}
+@media (max-width:820px){
+  .caja-fecha{width:100%;justify-content:space-between}
+  .caja-fecha input{flex:1}
+}
