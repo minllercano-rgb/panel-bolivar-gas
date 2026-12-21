@@ -1,0 +1,392 @@
+/* Bolívar Gas · app del cliente
+   La app solo llama funciones de la base. No lee tablas, no manda segmento
+   ni precio: eso lo pone la base desde la ficha del cliente y la tarifa. */
+
+const CONFIG = {
+  url: 'https://vpbbxsawtijryjppcmhw.supabase.co',
+  key: 'sb_publishable_QF5CZgIZ6ne7GTN4pHWH5A_hbfQU7TH',
+  funcionRegistro: 'registrar-cliente'
+};
+
+const sb = window.supabase.createClient(CONFIG.url, CONFIG.key, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+});
+
+const $ = (s) => document.querySelector(s);
+const plata = (n) => Number(n || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fecha = (iso) => {
+  if (!iso) return '—';
+  const d = new Date(iso.length <= 10 ? iso + 'T12:00:00' : iso);
+  return d.toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+};
+
+const estado = {
+  ficha: null,
+  tarifas: [],
+  pedidos: [],
+  cantidades: {},   // calibre_id -> cantidad
+  vista: 'inicio'
+};
+
+/* ------------------------------------------------------------ utilidades */
+
+let avisoTimer = null;
+function aviso(msg, mal) {
+  const el = $('#aviso');
+  el.textContent = msg;
+  el.className = 'aviso' + (mal ? ' mal' : '');
+  el.hidden = false;
+  clearTimeout(avisoTimer);
+  avisoTimer = setTimeout(() => { el.hidden = true; }, 4200);
+}
+
+function mostrar(id) {
+  for (const s of document.querySelectorAll('.pantalla')) s.hidden = (s.id !== id);
+}
+
+function errorDe(e) {
+  const m = (e && (e.message || e.error_description || e.hint)) || '';
+  if (/Invalid login credentials/i.test(m)) return 'Cédula o clave incorrecta.';
+  if (/Email not confirmed/i.test(m)) return 'Falta confirmar el correo de la cuenta.';
+  if (/Failed to fetch|NetworkError/i.test(m)) return 'No hay conexión. Revisa tu internet.';
+  return m || 'No se pudo completar. Intenta de nuevo.';
+}
+
+/* Cédula o RIF -> correo interno de la cuenta.
+   El RIF se reconoce por la letra (J, G, P) o por nueve dígitos. */
+function correoDe(documento) {
+  const raw = String(documento || '').trim().toUpperCase();
+  const letra = (raw.match(/^[A-Z]/) || [])[0] || '';
+  const digitos = raw.replace(/\D/g, '');
+  const esRif = ['J', 'G', 'P'].includes(letra) || digitos.length === 9;
+  return (esRif ? 'r' : 'c') + digitos + '@clientes.bolivargas.app';
+}
+
+/* ------------------------------------------------------------ navegación */
+
+const paginas = ['inicio', 'recarga', 'granel', 'pedidos', 'saldo'];
+
+function ir(vista) {
+  estado.vista = vista;
+  for (const p of paginas) $('#p-' + p).hidden = (p !== vista);
+  for (const b of document.querySelectorAll('.tabs button')) {
+    b.classList.toggle('activo', b.dataset.ir === vista);
+  }
+  if (vista === 'pedidos') cargarPedidos();
+  if (vista === 'saldo') cargarSaldo();
+  window.scrollTo(0, 0);
+}
+
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-ir]');
+  if (b) { ir(b.dataset.ir); return; }
+  const v = ev.target.closest('[data-ver]');
+  if (v) {
+    const inp = document.getElementById(v.dataset.ver);
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+    v.textContent = inp.type === 'password' ? 'Ver' : 'Ocultar';
+  }
+});
+
+/* ------------------------------------------------------------ sesión */
+
+async function ruta() {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) { mostrar('v-entrada'); return; }
+
+  const { data: reg, error } = await sb.rpc('fn_app_mi_registro');
+  if (error || !reg || !reg.length) {
+    await sb.auth.signOut();
+    mostrar('v-entrada');
+    return;
+  }
+  const r = reg[0];
+  if (r.estado !== 'aprobado') { pintarEstado(r); return; }
+
+  mostrar('v-app');
+  await cargarApp();
+}
+
+function pintarEstado(r) {
+  const rechazado = r.estado === 'rechazado';
+  $('#es-icono').textContent = rechazado ? '🚫' : '⏳';
+  $('#es-titulo').textContent = rechazado ? 'Tu cuenta no fue aprobada' : 'Tu cuenta está en revisión';
+  $('#es-texto').textContent = rechazado
+    ? (r.motivo || 'La planta revisó tu solicitud y no la aprobó. Comunícate con la planta para aclararlo.')
+    : 'La planta confirma tu clasificación y te habilita los pedidos. Suele tomar poco.';
+
+  $('#es-datos').innerHTML = `
+    <dt>Nombre</dt><dd>${r.nombre || '—'}</dd>
+    <dt>Documento</dt><dd>${r.documento || '—'}</dd>
+    <dt>Clasificación declarada</dt><dd>${r.segmento || '—'}</dd>
+    <dt>Planta</dt><dd>${r.planta || 'Por asignar'}</dd>
+    <dt>Solicitud</dt><dd>${fecha(r.registrado)}</dd>`;
+  mostrar('v-estado');
+}
+
+$('#es-salir').onclick = async () => { await sb.auth.signOut(); mostrar('v-entrada'); };
+$('#app-salir').onclick = async () => { await sb.auth.signOut(); estado.ficha = null; mostrar('v-entrada'); };
+
+/* ------------------------------------------------------------ entrada */
+
+$('#ir-registro').onclick = (e) => { e.preventDefault(); $('#re-error').hidden = true; mostrar('v-registro'); };
+$('#reg-volver').onclick = () => mostrar('v-entrada');
+
+$('#form-entrada').onsubmit = async (e) => {
+  e.preventDefault();
+  const btn = $('#en-entrar');
+  const err = $('#en-error');
+  err.hidden = true;
+  btn.disabled = true; btn.textContent = 'Entrando…';
+
+  const doc = $('#en-doc').value.trim();
+  const clave = $('#en-clave').value;
+
+  const { error } = await sb.auth.signInWithPassword({ email: correoDe(doc), password: clave });
+  btn.disabled = false; btn.textContent = 'Entrar';
+
+  if (error) { err.textContent = errorDe(error); err.hidden = false; return; }
+  await ruta();
+};
+
+/* ------------------------------------------------------------ registro */
+
+$('#form-registro').onsubmit = async (e) => {
+  e.preventDefault();
+  const btn = $('#re-crear');
+  const err = $('#re-error');
+  err.hidden = true;
+
+  const documento = $('#re-doc').value.trim();
+  const nombre = $('#re-nombre').value.trim();
+  const telefono = $('#re-tel').value.trim();
+  const direccion = $('#re-dir').value.trim();
+  const segmento = document.querySelector('input[name="segmento"]:checked').value;
+  const clave = $('#re-clave').value;
+  const clave2 = $('#re-clave2').value;
+
+  if (documento.replace(/\D/g, '').length < 6) {
+    err.textContent = 'Escribe bien tu cédula o RIF.'; err.hidden = false; return;
+  }
+  if (clave.length < 6) {
+    err.textContent = 'La clave necesita al menos 6 caracteres.'; err.hidden = false; return;
+  }
+  if (clave !== clave2) {
+    err.textContent = 'Las dos claves no coinciden.'; err.hidden = false; return;
+  }
+
+  btn.disabled = true; btn.textContent = 'Creando cuenta…';
+
+  try {
+    const resp = await fetch(`${CONFIG.url}/functions/v1/${CONFIG.funcionRegistro}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: CONFIG.key },
+      body: JSON.stringify({ documento, nombre, telefono, direccion, segmento, clave })
+    });
+    const cuerpo = await resp.json().catch(() => ({}));
+    if (!resp.ok || cuerpo.error) {
+      err.textContent = cuerpo.error || 'No se pudo crear la cuenta.';
+      err.hidden = false;
+      btn.disabled = false; btn.textContent = 'Crear cuenta';
+      return;
+    }
+
+    const { error } = await sb.auth.signInWithPassword({ email: correoDe(documento), password: clave });
+    if (error) {
+      err.textContent = 'La cuenta se creó. Entra con tu cédula y tu clave.';
+      err.hidden = false;
+      mostrar('v-entrada');
+      btn.disabled = false; btn.textContent = 'Crear cuenta';
+      return;
+    }
+    await ruta();
+  } catch (e2) {
+    err.textContent = errorDe(e2); err.hidden = false;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Crear cuenta';
+  }
+};
+
+/* ------------------------------------------------------------ datos de la app */
+
+async function cargarApp() {
+  await Promise.all([cargarFicha(), cargarTarifas()]);
+  await Promise.all([cargarSaldo(), cargarPedidos()]);
+}
+
+async function cargarFicha() {
+  const { data, error } = await sb.rpc('fn_app_mi_ficha');
+  if (error || !data || !data.length) { aviso(errorDe(error), true); return; }
+  const f = data[0];
+  estado.ficha = f;
+  $('#app-nombre').textContent = f.nombre;
+  $('#app-planta').textContent = f.planta || 'Sin planta asignada';
+  $('#in-saldo').textContent = plata(f.saldo_usd);
+  $('#in-pendientes').textContent = f.pedidos_pendientes ?? 0;
+}
+
+async function cargarTarifas() {
+  const [cal, tar] = await Promise.all([sb.rpc('fn_app_calibres'), sb.rpc('fn_app_tarifas')]);
+  if (cal.error) { aviso(errorDe(cal.error), true); return; }
+
+  estado.calibres = cal.data || [];
+  estado.tarifas = tar.error ? [] : (tar.data || []);
+
+  const granel = estado.tarifas.find(t => t.tipo === 'granel');
+
+  estado.cantidades = {};
+  for (const c of estado.calibres) estado.cantidades[c.calibre_id] = 0;
+
+  $('#rc-calibres').innerHTML = estado.calibres.map(c => `
+    <div class="calibre">
+      <span class="kg">${c.nombre}</span>
+      <span class="precio">${plata(c.precio_usd)} USD c/u</span>
+      <span class="paso">
+        <button type="button" data-menos="${c.calibre_id}">−</button>
+        <span id="cant-${c.calibre_id}">0</span>
+        <button type="button" data-mas="${c.calibre_id}">+</button>
+      </span>
+    </div>`).join('');
+
+  if (granel) {
+    const porLitro = Number(granel.precio_usd);
+    $('#gr-precio').textContent = `Precio de tu tarifa: ${plata(porLitro)} USD por litro.`;
+    estado.granelPrecio = porLitro;
+  }
+  calcularRecarga();
+  calcularGranel();
+}
+
+document.addEventListener('click', (ev) => {
+  const mas = ev.target.closest('[data-mas]');
+  const menos = ev.target.closest('[data-menos]');
+  if (!mas && !menos) return;
+  const cal = mas ? mas.dataset.mas : menos.dataset.menos;
+  const paso = mas ? 1 : -1;
+  estado.cantidades[cal] = Math.max(0, Math.min(99, (estado.cantidades[cal] || 0) + paso));
+  const celda = document.getElementById('cant-' + cal);
+  if (celda) celda.textContent = estado.cantidades[cal];
+  calcularRecarga();
+});
+
+function calcularRecarga() {
+  let total = 0;
+  for (const c of estado.calibres || []) {
+    total += Number(c.precio_usd) * (estado.cantidades[c.calibre_id] || 0);
+  }
+  $('#rc-total').textContent = `${plata(total)} USD`;
+  estado.totalRecarga = total;
+}
+
+$('#gr-litros').oninput = calcularGranel;
+function calcularGranel() {
+  const l = Number($('#gr-litros').value || 0);
+  const total = l * Number(estado.granelPrecio || 0);
+  $('#gr-total').textContent = `${plata(total)} USD`;
+}
+
+async function pedir(lineas, metodo, cajaError, btn, texto) {
+  const err = $(cajaError);
+  err.hidden = true;
+  btn.disabled = true; btn.textContent = 'Enviando…';
+  const { data, error } = await sb.rpc('fn_app_crear_pedido', { p_lineas: lineas, p_metodo_pago: metodo });
+  btn.disabled = false; btn.textContent = texto;
+
+  if (error) { err.textContent = errorDe(error); err.hidden = false; return; }
+
+  const p = data[0];
+  aviso(`Pedido ${p.numero_visible} enviado · ${plata(p.monto_usd)} USD`);
+  estado.cantidades = {};
+  for (const k of Object.keys(estado.cantidades)) estado.cantidades[k] = 0;
+  await cargarTarifas();
+  await Promise.all([cargarFicha(), cargarPedidos()]);
+  ir('pedidos');
+}
+
+$('#rc-pedir').onclick = () => {
+  const lineas = [];
+  for (const c of estado.calibres || []) {
+    const n = estado.cantidades[c.calibre_id] || 0;
+    if (n > 0) lineas.push({ tipo: 'recarga', calibre_id: c.calibre_id, cantidad: n });
+  }
+  if (!lineas.length) { aviso('Elige al menos un cilindro.', true); return; }
+  pedir(lineas, $('#rc-metodo').value, '#rc-error', $('#rc-pedir'), 'Pedir recarga');
+};
+
+$('#gr-pedir').onclick = () => {
+  const l = Number($('#gr-litros').value || 0);
+  if (!l || l < 150) { aviso('El mínimo para granel es 150 litros.', true); return; }
+  pedir([{ tipo: 'granel', litros: l }], $('#gr-metodo').value, '#gr-error', $('#gr-pedir'), 'Pedir granel');
+};
+
+/* ------------------------------------------------------------ pedidos y saldo */
+
+const ETIQUETA = {
+  pendiente: ['En revisión', 'aviso'],
+  en_despacho: ['En camino', ''],
+  entregado: ['Entregado', ''],
+  facturado: ['Facturado', ''],
+  anulado: ['Anulado', 'mal']
+};
+
+async function cargarPedidos() {
+  const { data, error } = await sb.rpc('fn_app_mis_pedidos', { p_limite: 30 });
+  if (error) { $('#pd-lista').innerHTML = `<p class="vacio">${errorDe(error)}</p>`; return; }
+  const lista = data || [];
+  if (!lista.length) {
+    $('#pd-lista').innerHTML = '<p class="vacio">Todavía no tienes pedidos.</p>';
+    return;
+  }
+  $('#pd-lista').innerHTML = lista.map(p => {
+    const [txt, clase] = ETIQUETA[p.estado] || [p.estado, ''];
+    return `<div class="item">
+      <div class="item-fila">
+        <span class="num">${p.numero_visible}</span>
+        <span class="pastilla ${clase}">${txt}</span>
+      </div>
+      <div class="item-fila">
+        <span class="detalle">${p.detalle} · ${p.planta}</span>
+        <span class="monto">${plata(p.monto_usd)} USD</span>
+      </div>
+      <span class="fecha">${fecha(p.fecha)}</span>
+    </div>`;
+  }).join('');
+}
+
+async function cargarSaldo() {
+  const { data, error } = await sb.rpc('fn_app_mi_saldo');
+  if (!error && data && data.length) {
+    const s = data[0];
+    $('#sa-total').textContent = plata(s.saldo_usd);
+    $('#sa-vencido').textContent = plata(s.vencido_usd);
+    $('#sa-proximo').textContent = s.proximo_vencimiento ? fecha(s.proximo_vencimiento) : '—';
+    $('#in-vencido').textContent = plata(s.vencido_usd);
+  }
+
+  const cxc = await sb.rpc('fn_app_mi_estado_de_cuenta');
+  if (cxc.error) { $('#sa-lista').innerHTML = `<p class="vacio">${errorDe(cxc.error)}</p>`; return; }
+  const lista = cxc.data || [];
+  if (!lista.length) {
+    $('#sa-lista').innerHTML = '<p class="vacio">No tienes facturas pendientes.</p>';
+    return;
+  }
+  $('#sa-lista').innerHTML = lista.map(x => `
+    <div class="item">
+      <div class="item-fila">
+        <span class="num">${x.numero_venta}</span>
+        <span class="monto">${plata(x.saldo_usd)} USD</span>
+      </div>
+      <div class="item-fila">
+        <span class="detalle">Vence ${fecha(x.fecha_vencimiento)}${x.dias_vencido > 0 ? ` · ${x.dias_vencido} días vencida` : ''}</span>
+        <span class="pastilla ${x.dias_vencido > 0 ? 'mal' : ''}">${x.planta}</span>
+      </div>
+    </div>`).join('');
+}
+
+/* ------------------------------------------------------------ arranque */
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+
+ruta();

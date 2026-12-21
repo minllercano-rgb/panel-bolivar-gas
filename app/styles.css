@@ -1,0 +1,213 @@
+/* Bolívar Gas · app del cliente
+   Móvil primero. Todos los datos salen de funciones de la base: la app no
+   manda segmento ni precio, y no lee tablas. */
+
+:root{
+  --brand:#14653a;
+  --brand-dark:#0e4a29;
+  --brand-soft:#e7f2ec;
+  --bg:#f4f6f5;
+  --card:#ffffff;
+  --text:#14211a;
+  --muted:#5f6b64;
+  --border:#e1e7e3;
+  --danger:#b3261e;
+  --danger-soft:#fdeceb;
+  --radius:16px;
+  --shadow:0 1px 2px rgba(16,32,24,.06), 0 8px 24px rgba(16,32,24,.06);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  background:var(--bg); color:var(--text);
+  -webkit-font-smoothing:antialiased;
+  min-height:100dvh;
+}
+h1,h2,h3,p{margin:0}
+button{font:inherit}
+
+/* marca de agua: el isotipo de fondo, una sola vez */
+body::before{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:url("assets/isotipo.png") center 42% / min(58vh, 340px) auto no-repeat;
+  opacity:.045;
+}
+
+.pantalla{position:relative;z-index:1;min-height:100dvh}
+
+/* ---------------- entrada y registro ---------------- */
+.entrada,.registro{
+  display:flex;flex-direction:column;
+  padding:calc(env(safe-area-inset-top) + 28px) 18px 28px;
+  gap:18px;
+  background:linear-gradient(180deg,var(--brand) 0%,var(--brand-dark) 46%,var(--bg) 46%);
+}
+.marca{text-align:center;color:#fff;display:flex;flex-direction:column;align-items:center;gap:6px}
+.marca .logo{width:88px;height:auto;filter:drop-shadow(0 6px 14px rgba(0,0,0,.18))}
+.marca h1{font-size:24px;letter-spacing:.2px}
+.marca p{color:rgba(255,255,255,.82);font-size:14px}
+
+.tarjeta{
+  background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);
+  padding:18px;display:flex;flex-direction:column;gap:10px;
+}
+.tarjeta.centrada{text-align:center;align-items:center}
+
+label{font-size:13px;font-weight:600;color:var(--muted)}
+input,select{
+  width:100%;padding:13px 14px;border:1px solid var(--border);border-radius:12px;
+  font-size:16px;background:#fff;color:var(--text);
+}
+input:focus,select:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
+.con-boton{display:flex;gap:8px}
+.con-boton input{flex:1}
+.mini{
+  border:1px solid var(--border);background:#fff;border-radius:10px;
+  padding:0 12px;color:var(--brand);font-weight:600;font-size:13px;cursor:pointer;
+}
+.ayuda{font-size:12.5px;color:var(--muted);line-height:1.35}
+.nota{font-size:12.5px;color:var(--muted);text-align:center}
+
+.btn{
+  border:1px solid transparent;border-radius:12px;padding:14px 18px;
+  font-weight:700;font-size:15px;cursor:pointer;
+}
+.primario{background:var(--brand);color:#fff}
+.primario:disabled{opacity:.6;cursor:default}
+.contorno{background:#fff;border-color:var(--border);color:var(--text)}
+.bloque{width:100%}
+
+.error{
+  background:var(--danger-soft);color:var(--danger);border-radius:10px;
+  padding:10px 12px;font-size:13.5px;
+}
+.pie{text-align:center;font-size:14px;color:var(--muted)}
+.pie a{color:var(--brand);font-weight:700;text-decoration:none}
+
+.opciones{display:flex;flex-direction:column;gap:8px}
+.opcion{
+  display:flex;align-items:flex-start;gap:10px;border:1px solid var(--border);
+  border-radius:12px;padding:12px;cursor:pointer;font-weight:400;color:var(--text);
+}
+.opcion input{margin-top:3px;width:18px;height:18px;flex:0 0 auto}
+.opcion strong{display:block;font-size:14.5px}
+.opcion small{color:var(--muted);font-size:12.5px}
+.opcion:has(input:checked){border-color:var(--brand);background:var(--brand-soft)}
+
+.cabecera{display:flex;align-items:center;gap:10px;color:#fff;padding:6px 0 0}
+.cabecera h1{font-size:20px}
+.volver{
+  width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.16);
+  color:#fff;font-size:22px;line-height:1;cursor:pointer;
+}
+
+/* ---------------- estado del registro ---------------- */
+.estado{padding:24px 18px;display:flex;align-items:center;justify-content:center}
+.icono-estado{font-size:40px;line-height:1}
+.estado h2{font-size:20px}
+.datos{
+  width:100%;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;
+  margin:8px 0 4px;text-align:left;font-size:14px;
+}
+.datos dt{color:var(--muted)}
+.datos dd{margin:0;font-weight:600;text-align:right}
+
+/* ---------------- app ---------------- */
+.app{display:flex;flex-direction:column;padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+.barra{
+  display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;
+  background:var(--brand);color:#fff;position:sticky;top:0;z-index:3;
+}
+.logo-mini{width:34px;height:auto}
+.barra-txt{display:flex;flex-direction:column;line-height:1.2;flex:1;min-width:0}
+.barra-txt strong{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.barra-txt small{font-size:12px;color:rgba(255,255,255,.78)}
+.barra .mini{background:rgba(255,255,255,.16);border:0;color:#fff;padding:8px 12px}
+
+#app-main{padding:14px 14px 8px;display:flex;flex-direction:column;gap:14px;flex:1}
+.pagina{display:flex;flex-direction:column;gap:14px}
+.titulo{font-size:19px}
+
+.saldo-card .etiqueta{font-size:12.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.cifra{font-size:30px;font-weight:800;letter-spacing:-.5px}
+.cifra small{font-size:14px;font-weight:600;color:var(--muted)}
+.fila-datos{display:flex;gap:22px;margin-top:8px}
+.fila-datos .etiqueta{display:block;font-size:12px}
+.fila-datos strong{font-size:16px}
+
+.rejilla{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.acceso{
+  background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+  padding:16px 14px;text-align:left;display:flex;flex-direction:column;gap:4px;
+  box-shadow:var(--shadow);cursor:pointer;
+}
+.acceso-ico{font-size:22px}
+.acceso strong{font-size:15px}
+.acceso small{color:var(--muted);font-size:12.5px}
+
+.lista-calibres{display:flex;flex-direction:column;gap:10px}
+.calibre{
+  background:var(--card);border:1px solid var(--border);border-radius:14px;
+  padding:12px 14px;display:flex;align-items:center;gap:12px;
+}
+.calibre .kg{font-weight:800;font-size:17px;min-width:62px}
+.calibre .precio{color:var(--muted);font-size:13px;flex:1}
+.paso{display:flex;align-items:center;gap:8px}
+.paso button{
+  width:34px;height:34px;border-radius:50%;border:1px solid var(--border);
+  background:#fff;font-size:18px;line-height:1;cursor:pointer;color:var(--brand);
+}
+.paso span{min-width:22px;text-align:center;font-weight:700}
+
+.total{
+  display:flex;justify-content:space-between;align-items:baseline;
+  border-top:1px solid var(--border);padding-top:12px;margin-top:4px;
+}
+.total strong{font-size:20px}
+
+.lista{display:flex;flex-direction:column;gap:10px}
+.item{
+  background:var(--card);border:1px solid var(--border);border-radius:14px;
+  padding:13px 14px;display:flex;flex-direction:column;gap:4px;
+}
+.item-fila{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.item .num{font-weight:700;font-size:14px}
+.item .fecha{color:var(--muted);font-size:12.5px}
+.item .detalle{color:var(--muted);font-size:13px}
+.item .monto{font-weight:700}
+.pastilla{
+  font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;
+  padding:3px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand);
+}
+.pastilla.aviso{background:#fff4e5;color:#8a5300}
+.pastilla.mal{background:var(--danger-soft);color:var(--danger)}
+.vacio{color:var(--muted);font-size:14px;text-align:center;padding:22px 0}
+
+.tabs{
+  position:fixed;left:0;right:0;bottom:0;z-index:4;
+  display:grid;grid-template-columns:repeat(5,1fr);
+  background:#fff;border-top:1px solid var(--border);
+  padding-bottom:env(safe-area-inset-bottom);
+}
+.tabs button{
+  background:none;border:0;padding:9px 0 10px;display:flex;flex-direction:column;
+  align-items:center;gap:3px;font-size:11px;color:var(--muted);cursor:pointer;
+}
+.tabs button span{font-size:18px;line-height:1}
+.tabs button.activo{color:var(--brand);font-weight:700}
+
+.aviso{
+  position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  background:#14211a;color:#fff;padding:11px 16px;border-radius:12px;font-size:13.5px;
+  z-index:9;max-width:88vw;text-align:center;
+}
+.aviso.mal{background:var(--danger)}
+
+@media (min-width:720px){
+  body{background:#e9eeeb}
+  .pantalla{max-width:520px;margin:0 auto;box-shadow:0 0 0 1px var(--border)}
+  .app{padding-bottom:0}
+  .tabs{position:sticky;max-width:520px;margin:0 auto;left:auto;right:auto}
+}

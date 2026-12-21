@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bolívar Gas · Clientes</title>
+<meta name="theme-color" content="#14653a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/isotipo.png">
+<link rel="stylesheet" href="styles.css?v=20261221-1">
+</head>
+<body>
+
+<!-- ================= ENTRADA ================= -->
+<section id="v-entrada" class="pantalla entrada" hidden>
+  <div class="marca">
+    <img src="assets/logo.png" alt="Bolívar Gas" class="logo">
+    <h1>Bolívar Gas</h1>
+    <p>Tu gas, a un toque</p>
+  </div>
+
+  <form id="form-entrada" class="tarjeta" autocomplete="on">
+    <label for="en-doc">Cédula o RIF</label>
+    <input id="en-doc" name="documento" type="text" inputmode="text" autocomplete="username"
+           placeholder="V-12345678 o J-12345678-9" required>
+
+    <label for="en-clave">Clave</label>
+    <div class="con-boton">
+      <input id="en-clave" name="clave" type="password" autocomplete="current-password"
+             placeholder="Tu clave" required>
+      <button type="button" class="mini" data-ver="en-clave">Ver</button>
+    </div>
+
+    <p id="en-error" class="error" role="alert" hidden></p>
+
+    <button type="submit" class="btn primario bloque" id="en-entrar">Entrar</button>
+  </form>
+
+  <p class="pie">¿No tienes cuenta? <a href="#" id="ir-registro">Regístrate</a></p>
+</section>
+
+<!-- ================= REGISTRO ================= -->
+<section id="v-registro" class="pantalla registro" hidden>
+  <header class="cabecera">
+    <button type="button" class="volver" id="reg-volver" aria-label="Volver">‹</button>
+    <h1>Crear cuenta</h1>
+  </header>
+
+  <form id="form-registro" class="tarjeta" autocomplete="on">
+    <label for="re-doc">Cédula o RIF</label>
+    <input id="re-doc" name="documento" type="text" inputmode="text"
+           placeholder="V-12345678 o J-12345678-9" required>
+    <p class="ayuda">Con esto entras después. Si eres empresa, usa el RIF.</p>
+
+    <label for="re-nombre">Nombre o razón social</label>
+    <input id="re-nombre" name="nombre" type="text" autocomplete="organization"
+           placeholder="Panadería El Progreso" required>
+
+    <label for="re-tel">Teléfono</label>
+    <input id="re-tel" name="telefono" type="tel" inputmode="tel" autocomplete="tel"
+           placeholder="0414-1234567" required>
+
+    <label for="re-dir">Dirección de entrega</label>
+    <input id="re-dir" name="direccion" type="text" autocomplete="street-address"
+           placeholder="Calle, sector, ciudad" required>
+
+    <label>¿Para qué usas el gas?</label>
+    <div class="opciones" role="radiogroup" aria-label="Segmento">
+      <label class="opcion">
+        <input type="radio" name="segmento" value="comunal" checked>
+        <span><strong>Comunal</strong><small>Casa, condominio, comedor, escuela</small></span>
+      </label>
+      <label class="opcion">
+        <input type="radio" name="segmento" value="comercial">
+        <span><strong>Comercial</strong><small>Panadería, bodega, restaurante, hotel</small></span>
+      </label>
+    </div>
+    <p class="ayuda">La planta confirma esta clasificación al aprobar tu cuenta, porque de ella depende el precio.</p>
+
+    <label for="re-clave">Clave</label>
+    <div class="con-boton">
+      <input id="re-clave" name="clave" type="password" autocomplete="new-password"
+             placeholder="Mínimo 6 caracteres" minlength="6" required>
+      <button type="button" class="mini" data-ver="re-clave">Ver</button>
+    </div>
+
+    <label for="re-clave2">Repite la clave</label>
+    <input id="re-clave2" name="clave2" type="password" autocomplete="new-password" required>
+
+    <p id="re-error" class="error" role="alert" hidden></p>
+
+    <button type="submit" class="btn primario bloque" id="re-crear">Crear cuenta</button>
+    <p class="nota">Tu cuenta queda en revisión hasta que la planta la apruebe.</p>
+  </form>
+</section>
+
+<!-- ================= PENDIENTE / RECHAZADO ================= -->
+<section id="v-estado" class="pantalla estado" hidden>
+  <div class="tarjeta centrada">
+    <div id="es-icono" class="icono-estado">⏳</div>
+    <h2 id="es-titulo">Tu cuenta está en revisión</h2>
+    <p id="es-texto" class="ayuda">La planta confirma tu clasificación y te habilita los pedidos. Suele tomar poco.</p>
+    <dl class="datos" id="es-datos"></dl>
+    <button type="button" class="btn contorno bloque" id="es-salir">Salir</button>
+  </div>
+</section>
+
+<!-- ================= APP ================= -->
+<section id="v-app" class="pantalla app" hidden>
+  <header class="barra">
+    <img src="assets/logo.png" alt="" class="logo-mini">
+    <div class="barra-txt">
+      <strong id="app-nombre">—</strong>
+      <small id="app-planta">—</small>
+    </div>
+    <button type="button" class="mini" id="app-salir">Salir</button>
+  </header>
+
+  <main id="app-main">
+    <!-- INICIO -->
+    <div id="p-inicio" class="pagina">
+      <div class="tarjeta saldo-card">
+        <span class="etiqueta">Saldo pendiente</span>
+        <div class="cifra"><span id="in-saldo">0,00</span> <small>USD</small></div>
+        <div class="fila-datos">
+          <div><span class="etiqueta">Vencido</span><strong id="in-vencido">0,00</strong></div>
+          <div><span class="etiqueta">Pedidos en curso</span><strong id="in-pendientes">0</strong></div>
+        </div>
+      </div>
+
+      <div class="rejilla">
+        <button class="acceso" data-ir="recarga">
+          <span class="acceso-ico">🔥</span>
+          <strong>Pedir recarga</strong>
+          <small>Cilindros por calibre</small>
+        </button>
+        <button class="acceso" data-ir="granel">
+          <span class="acceso-ico">🛢️</span>
+          <strong>Pedir granel</strong>
+          <small>Desde 150 litros</small>
+        </button>
+        <button class="acceso" data-ir="pedidos">
+          <span class="acceso-ico">📦</span>
+          <strong>Mis pedidos</strong>
+          <small>Estado de cada uno</small>
+        </button>
+        <button class="acceso" data-ir="saldo">
+          <span class="acceso-ico">🧾</span>
+          <strong>Mi saldo</strong>
+          <small>Facturas por pagar</small>
+        </button>
+      </div>
+    </div>
+
+    <!-- RECARGA -->
+    <div id="p-recarga" class="pagina" hidden>
+      <h2 class="titulo">Pedir recarga</h2>
+      <p class="ayuda">Toca el calibre y elige cuántos cilindros.</p>
+      <div id="rc-calibres" class="lista-calibres"></div>
+
+      <div class="tarjeta">
+        <label for="rc-metodo">¿Cómo vas a pagar?</label>
+        <select id="rc-metodo">
+          <option value="efectivo">Efectivo al recibir</option>
+          <option value="pago_movil">Pago móvil</option>
+          <option value="transferencia">Transferencia</option>
+          <option value="tarjeta">Punto de venta</option>
+        </select>
+        <div class="total"><span>Total</span><strong id="rc-total">0,00 USD</strong></div>
+        <p id="rc-error" class="error" role="alert" hidden></p>
+        <button type="button" class="btn primario bloque" id="rc-pedir">Pedir recarga</button>
+      </div>
+    </div>
+
+    <!-- GRANEL -->
+    <div id="p-granel" class="pagina" hidden>
+      <h2 class="titulo">Pedir granel</h2>
+      <div class="tarjeta">
+        <p class="ayuda" id="gr-precio">—</p>
+        <label for="gr-litros">Litros</label>
+        <input id="gr-litros" type="number" inputmode="numeric" min="150" step="10" value="150">
+        <p class="ayuda">El mínimo es 150 litros.</p>
+
+        <label for="gr-metodo">¿Cómo vas a pagar?</label>
+        <select id="gr-metodo">
+          <option value="efectivo">Efectivo al recibir</option>
+          <option value="pago_movil">Pago móvil</option>
+          <option value="transferencia">Transferencia</option>
+          <option value="tarjeta">Punto de venta</option>
+        </select>
+
+        <div class="total"><span>Total</span><strong id="gr-total">0,00 USD</strong></div>
+        <p id="gr-error" class="error" role="alert" hidden></p>
+        <button type="button" class="btn primario bloque" id="gr-pedir">Pedir granel</button>
+      </div>
+    </div>
+
+    <!-- PEDIDOS -->
+    <div id="p-pedidos" class="pagina" hidden>
+      <h2 class="titulo">Mis pedidos</h2>
+      <div id="pd-lista" class="lista"></div>
+    </div>
+
+    <!-- SALDO -->
+    <div id="p-saldo" class="pagina" hidden>
+      <h2 class="titulo">Mi saldo</h2>
+      <div class="tarjeta saldo-card">
+        <span class="etiqueta">Total por pagar</span>
+        <div class="cifra"><span id="sa-total">0,00</span> <small>USD</small></div>
+        <div class="fila-datos">
+          <div><span class="etiqueta">Vencido</span><strong id="sa-vencido">0,00</strong></div>
+          <div><span class="etiqueta">Próximo vencimiento</span><strong id="sa-proximo">—</strong></div>
+        </div>
+      </div>
+      <div id="sa-lista" class="lista"></div>
+    </div>
+  </main>
+
+  <nav class="tabs">
+    <button data-ir="inicio" class="activo"><span>🏠</span>Inicio</button>
+    <button data-ir="recarga"><span>🔥</span>Recarga</button>
+    <button data-ir="granel"><span>🛢️</span>Granel</button>
+    <button data-ir="pedidos"><span>📦</span>Pedidos</button>
+    <button data-ir="saldo"><span>🧾</span>Saldo</button>
+  </nav>
+</section>
+
+<div id="aviso" class="aviso" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js?v=20261221-1"></script>
+</body>
+</html>
