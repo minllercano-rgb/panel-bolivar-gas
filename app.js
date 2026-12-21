@@ -721,6 +721,11 @@ function abrirModalCliente(cliente) {
   $('#cli-planta').innerHTML = '<option value="">Sin planta fija</option>' +
     estado.plantas.map(p => `<option value="${p.id}" ${cliente && cliente.planta && cliente.planta.id === p.id ? 'selected' : ''}>${escapar(p.nombre)}</option>`).join('');
 
+  // Un usuario de planta atiende desde su planta: se propone esa.
+  if (!cliente && (estado.plantas || []).length === 1) {
+    $('#cli-planta').value = estado.plantas[0].id;
+  }
+
   $('#cli-nombre').value = cliente ? cliente.nombre : '';
   $('#cli-codigo').value = cliente ? cliente.codigo : siguienteCodigoCliente();
   $('#cli-rif').value = cliente ? (cliente.rif || '') : '';
