@@ -169,6 +169,15 @@ async function entrarAlPanel(sesion) {
 
   await cargarCatalogos();
   conectarAccionesFijas();
+  const despPrestador = $('#desp-prestador');
+  if (despPrestador) despPrestador.addEventListener('change', actualizarChoferesCamion);
+  const despCancelar = $('#desp-cancelar');
+  if (despCancelar) despCancelar.addEventListener('click', () => $('#dlg-despacho').close());
+  const despGuardar = $('#desp-guardar');
+  if (despGuardar) despGuardar.addEventListener('click', guardarDespacho);
+  const despForm = $('#form-despacho');
+  if (despForm) despForm.addEventListener('submit', (e) => e.preventDefault());
+
   const cisCancelar = $('#cis-cancelar');
   if (cisCancelar) cisCancelar.addEventListener('click', () => $('#dlg-cisterna').close());
   const cisGuardar = $('#cis-guardar');
@@ -214,6 +223,7 @@ function pintarVista() {
   else if (estado.vista === 'tarifas') pintarTarifas();
   else if (estado.vista === 'clientes') pintarClientes();
   else if (estado.vista === 'pedidos') pintarPedidos();
+  else if (estado.vista === 'despachos') pintarDespachos();
   else if (estado.vista === 'ventas') pintarVentas();
   else if (estado.vista === 'cobros') pintarCobros();
   else if (estado.vista === 'caja') pintarCaja();
@@ -2023,6 +2033,144 @@ function exportarReporte() {
   XLSX.utils.book_append_sheet(libro, hoja, meta.titulo.slice(0, 28));
   XLSX.writeFile(libro, 'reporte-' + meta.clave + '-' + meta.desde + '_' + meta.hasta + '.xlsx');
   toast('Reporte exportado.');
+}
+
+/* --------------------------------------------------------------- despachos */
+
+function pintarDespachos() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Despachos</h1>
+        <p>Los pedidos que salen en camión: quién los lleva y en qué estado van.</p>
+      </div>
+    </div>
+    ${avisoSinPerfil()}
+    <div class="card" id="lista-despachos"><div class="skel">Cargando despachos…</div></div>`;
+  cargarDespachos();
+}
+
+async function cargarDespachos() {
+  const cont = $('#lista-despachos');
+  if (!cont) return;
+
+  const { data, error } = await sb.from('pedido')
+    .select('id, numero_visible, fecha, monto_usd, estado, cliente:cliente_id(nombre, comunidad:comunidad_id(nombre)), planta:planta_id(nombre)')
+    .in('estado', ['pendiente', 'en_despacho'])
+    .order('fecha', { ascending: true })
+    .limit(300);
+
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar los despachos.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  const filas = data || [];
+  if (!filas.length) {
+    cont.innerHTML = `<div class="empty">No hay pedidos pendientes de despacho.<br><small>Los pedidos aparecen aquí en cuanto se registran.</small></div>`;
+    return;
+  }
+
+  cont.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Pedido</th><th>Fecha</th><th>Planta</th><th>Cliente</th><th>Comunidad</th><th>Monto</th><th>Estado</th><th></th></tr></thead>
+        <tbody>${filas.map(p => `<tr>
+          <td data-label="Pedido">${escapar(p.numero_visible || '—')}</td>
+          <td data-label="Fecha">${fmtFechaCorta(p.fecha)}</td>
+          <td data-label="Planta">${escapar(p.planta ? p.planta.nombre : '—')}</td>
+          <td data-label="Cliente">${escapar(p.cliente ? p.cliente.nombre : '—')}</td>
+          <td data-label="Comunidad">${escapar(p.cliente && p.cliente.comunidad ? p.cliente.comunidad.nombre : '—')}</td>
+          <td data-label="Monto">$ ${fmtNum(p.monto_usd, 2)}</td>
+          <td data-label="Estado">${escapar(p.estado)}</td>
+          <td>
+            ${p.estado === 'pendiente'
+              ? `<button class="btn btn-sm btn-primary" data-despachar="${p.id}">Despachar</button>`
+              : `<button class="btn btn-sm btn-outline" data-entregar="${p.id}">Entregar</button>`}
+          </td>
+        </tr>`).join('')}</tbody>
+      </table>
+    </div>
+    <p class="hint" style="padding:12px 16px 16px">${filas.length} pedido(s) por despachar o en ruta.</p>`;
+
+  cont.querySelectorAll('button[data-despachar]').forEach(b =>
+    b.addEventListener('click', () => abrirModalDespacho(b.dataset.despachar)));
+  cont.querySelectorAll('button[data-entregar]').forEach(b =>
+    b.addEventListener('click', () => entregarPedido(b.dataset.entregar)));
+}
+
+async function abrirModalDespacho(pedidoId) {
+  const [{ data: prestadores }, { data: choferes }, { data: camiones }, { data: pedido }] = await Promise.all([
+    sb.from('prestador').select('id, nombre').eq('activo', true).order('nombre'),
+    sb.from('chofer').select('id, nombre, prestador_id').eq('activo', true).order('nombre'),
+    sb.from('camion').select('id, placa, prestador_id').eq('activo', true).order('placa'),
+    sb.from('pedido').select('id, numero_visible, cliente:cliente_id(nombre)').eq('id', pedidoId).single()
+  ]);
+
+  estado.despPrestadores = prestadores || [];
+  estado.despChoferes = choferes || [];
+  estado.despCamiones = camiones || [];
+  estado.despPedido = pedidoId;
+
+  $('#desp-pedido-texto').textContent = pedido
+    ? `Pedido ${pedido.numero_visible || ''} · ${pedido.cliente ? pedido.cliente.nombre : ''}`
+    : '';
+
+  $('#desp-prestador').innerHTML = (estado.despPrestadores || [])
+    .map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('');
+  actualizarChoferesCamion();
+
+  const ahora = new Date();
+  ahora.setMinutes(ahora.getMinutes() - ahora.getTimezoneOffset());
+  $('#desp-fecha').value = ahora.toISOString().slice(0, 16);
+  $('#desp-observaciones').value = '';
+  $('#desp-error').hidden = true;
+  $('#dlg-despacho').showModal();
+}
+
+function actualizarChoferesCamion() {
+  const prestadorId = $('#desp-prestador').value;
+  const choferes = (estado.despChoferes || []).filter(c => c.prestador_id === prestadorId);
+  const camiones = (estado.despCamiones || []).filter(c => c.prestador_id === prestadorId);
+  $('#desp-chofer').innerHTML = choferes.length
+    ? choferes.map(c => `<option value="${c.id}">${escapar(c.nombre)}</option>`).join('')
+    : '<option value="">Sin chofer de este prestador</option>';
+  $('#desp-camion').innerHTML = '<option value="">Sin camión</option>' +
+    camiones.map(c => `<option value="${c.id}">${escapar(c.placa)}</option>`).join('');
+}
+
+async function guardarDespacho() {
+  const err = $('#desp-error');
+  mostrarError(err, '');
+  const prestadorId = $('#desp-prestador').value;
+  const choferId = $('#desp-chofer').value;
+  if (!prestadorId) return mostrarError(err, 'Elige el prestador.');
+  if (!choferId) return mostrarError(err, 'Elige el chofer.');
+
+  const btn = $('#desp-guardar');
+  btn.disabled = true; btn.textContent = 'Despachando…';
+
+  const fecha = $('#desp-fecha').value ? new Date($('#desp-fecha').value).toISOString() : new Date().toISOString();
+  const { error } = await sb.rpc('fn_despachar_pedido', {
+    p_pedido_id: estado.despPedido,
+    p_prestador_id: prestadorId,
+    p_chofer_id: choferId,
+    p_camion_id: $('#desp-camion').value || null,
+    p_fecha: fecha,
+    p_observaciones: $('#desp-observaciones').value.trim() || null
+  });
+
+  btn.disabled = false; btn.textContent = 'Despachar';
+  if (error) return mostrarError(err, traducirError(error));
+  $('#dlg-despacho').close();
+  toast('Pedido despachado.');
+  cargarDespachos();
+}
+
+async function entregarPedido(pedidoId) {
+  const { error } = await sb.rpc('fn_entregar_pedido', { p_pedido_id: pedidoId });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Pedido entregado.');
+  cargarDespachos();
 }
 
 /* --------------------------------------------------------------- cisternas */
