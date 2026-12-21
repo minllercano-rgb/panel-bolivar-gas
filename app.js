@@ -1689,7 +1689,7 @@ const REPORTES = {
       ['numero', 'Factura'], ['fecha_negocio', 'Fecha', 'fecha'], ['planta', 'Planta'],
       ['cliente', 'Cliente'], ['segmento', 'Segmento'], ['tipo', 'Tipo'],
       ['condicion_pago', 'Pago'], ['monto_usd', 'USD', 'money'], ['monto_ves', 'Bs', 'money2'],
-      ['litros', 'Litros', 'num'], ['estado', 'Estado']
+      ['litros', 'Litros', 'litros'], ['estado', 'Estado']
     ],
     sumas: ['monto_usd', 'monto_ves', 'litros']
   },
@@ -1700,8 +1700,8 @@ const REPORTES = {
     fecha: 'fecha_negocio',
     columnas: [
       ['fecha_negocio', 'Fecha', 'fecha'], ['planta', 'Planta'], ['tanque', 'Tanque'],
-      ['tipo', 'Movimiento'], ['litros', 'Litros', 'num'], ['saldo_litros', 'Saldo', 'num'],
-      ['documento', 'Documento'], ['motivo', 'Motivo'], ['registrado_por', 'Registró']
+      ['tipo', 'Movimiento'], ['litros', 'Litros', 'litros'], ['saldo_litros', 'Saldo', 'litros'],
+      ['motivo', 'Motivo'], ['registrado_por', 'Registró']
     ],
     sumas: ['litros']
   },
@@ -1728,7 +1728,7 @@ const REPORTES = {
       ['cliente', 'Cliente'], ['factura', 'Factura'], ['planta', 'Planta'],
       ['fecha_emision', 'Emitida', 'fecha'], ['fecha_vencimiento', 'Vence', 'fecha'],
       ['monto_usd', 'Monto USD', 'money'], ['saldo_usd', 'Saldo USD', 'money'],
-      ['dias_vencido', 'Días vencido', 'num'], ['estado', 'Estado']
+      ['dias_vencido', 'Días vencido', 'dias'], ['estado', 'Estado']
     ],
     sumas: ['monto_usd', 'saldo_usd']
   },
@@ -1737,8 +1737,8 @@ const REPORTES = {
     detalle: 'Lo que ganó cada chofer en el rango, por prestador.',
     rpc: 'fn_liquidacion_semanal',
     columnas: [
-      ['prestador', 'Prestador'], ['chofer', 'Chofer'], ['comision_pct', 'Comisión %', 'num'],
-      ['ventas', 'Ventas', 'num'], ['litros', 'Litros', 'num'],
+      ['prestador', 'Prestador'], ['chofer', 'Chofer'], ['comision_pct', 'Comisión %', 'pct'],
+      ['ventas', 'Ventas', 'num'], ['litros', 'Litros', 'litros'],
       ['base_usd', 'Base USD', 'money'], ['comision_usd', 'Comisión USD', 'money']
     ],
     sumas: ['base_usd', 'comision_usd']
@@ -1826,6 +1826,9 @@ async function cargarReporte(clave) {
     if (tipo === 'money') return '$ ' + fmtNum(v, 2);
     if (tipo === 'money2') return 'Bs ' + fmtNum(v, 2);
     if (tipo === 'num') return fmtNum(v, 3);
+    if (tipo === 'litros') return fmtNum(v, 3) + ' L';
+    if (tipo === 'pct') return fmtNum(v, 2) + ' %';
+    if (tipo === 'dias') return Number(v) > 0 ? fmtNum(v, 0) : '—';
     if (tipo === 'fecha') return fmtFechaCorta(v);
     return escapar(String(v));
   };
@@ -1835,7 +1838,13 @@ async function cargarReporte(clave) {
   const totales = (r.sumas || []).map(k => {
     const t = filas.reduce((s, f) => s + Number(f[k] || 0), 0);
     const col = r.columnas.find(c => c[0] === k);
-    return `${col ? col[1] : k}: ${k.includes('ves') ? 'Bs ' : '$ '}${fmtNum(t, 2)}`;
+    const tipo = col && col[2];
+    let valor;
+    if (tipo === 'litros') valor = fmtNum(t, 3) + ' L';
+    else if (tipo === 'money') valor = '$ ' + fmtNum(t, 2);
+    else if (tipo === 'money2') valor = 'Bs ' + fmtNum(t, 2);
+    else valor = k.includes('ves') ? 'Bs ' + fmtNum(t, 2) : fmtNum(t, 2);
+    return `${col ? col[1] : k}: ${valor}`;
   }).join(' · ');
 
   cont.innerHTML = `
