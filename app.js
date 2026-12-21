@@ -176,6 +176,7 @@ async function entrarAlPanel(sesion) {
 function conectarAccionesFijas() {
   const g = (id) => document.getElementById(id);
   if (g('pago-guardar')) g('pago-guardar').onclick = guardarPago;
+  if (g('rend-guardar')) g('rend-guardar').onclick = guardarRendicion;
   if (g('desp-guardar')) g('desp-guardar').onclick = guardarDespacho;
   if (g('desp-prestador')) g('desp-prestador').onchange = actualizarChoferesDespacho;
   if (g('btn-guardar-pedido')) g('btn-guardar-pedido').onclick = guardarPedido;
@@ -208,6 +209,8 @@ function pintarVista() {
   else if (estado.vista === 'ventas') pintarVentas();
   else if (estado.vista === 'cobros') pintarCobros();
   else if (estado.vista === 'caja') pintarCaja();
+  else if (estado.vista === 'reportes') pintarReportes();
+  else if (estado.vista === 'rendiciones') pintarRendiciones();
 }
 
 function avisoSinPerfil() {
@@ -1672,6 +1675,287 @@ async function cerrarGeneral() {
   if (error) { toast(traducirError(error), 'err'); return; }
   toast('Día cerrado.');
   cargarCaja();
+}
+
+/* ---------------------------------------------------------------- reportes */
+
+const REPORTES = {
+  ventas: {
+    titulo: 'Ventas del período',
+    detalle: 'Todo lo facturado en el rango, con su planta, cliente y monto.',
+    fuente: 'v_ventas_periodo',
+    fecha: 'fecha_negocio',
+    columnas: [
+      ['numero', 'Factura'], ['fecha_negocio', 'Fecha', 'fecha'], ['planta', 'Planta'],
+      ['cliente', 'Cliente'], ['segmento', 'Segmento'], ['tipo', 'Tipo'],
+      ['condicion_pago', 'Pago'], ['monto_usd', 'USD', 'money'], ['monto_ves', 'Bs', 'money2'],
+      ['litros', 'Litros', 'num'], ['estado', 'Estado']
+    ],
+    sumas: ['monto_usd', 'monto_ves', 'litros']
+  },
+  kardex: {
+    titulo: 'Kardex y movimientos del tanque',
+    detalle: 'Cada entrada y salida de gas, con su saldo y su documento.',
+    fuente: 'v_kardex_tanque',
+    fecha: 'fecha_negocio',
+    columnas: [
+      ['fecha_negocio', 'Fecha', 'fecha'], ['planta', 'Planta'], ['tanque', 'Tanque'],
+      ['tipo', 'Movimiento'], ['litros', 'Litros', 'num'], ['saldo_litros', 'Saldo', 'num'],
+      ['documento', 'Documento'], ['motivo', 'Motivo'], ['registrado_por', 'Registró']
+    ],
+    sumas: ['litros']
+  },
+  cierre: {
+    titulo: 'Cierre diario por planta',
+    detalle: 'Cómo cerró cada planta: ventas, efectivo esperado, contado y diferencia.',
+    fuente: 'v_cierre_diario_resumen',
+    fecha: 'fecha',
+    columnas: [
+      ['fecha', 'Fecha', 'fecha'], ['planta', 'Planta'],
+      ['total_ventas_usd', 'Ventas USD', 'money'], ['total_ventas_ves', 'Ventas Bs', 'money2'],
+      ['total_efectivo_esperado_ves', 'Esperado Bs', 'money2'],
+      ['total_efectivo_contado_ves', 'Contado Bs', 'money2'],
+      ['diferencia_ves', 'Diferencia Bs', 'money2'], ['estado', 'Estado'], ['justificacion', 'Justificación']
+    ],
+    sumas: ['total_ventas_usd', 'total_ventas_ves', 'diferencia_ves']
+  },
+  cxc: {
+    titulo: 'Cuentas por cobrar',
+    detalle: 'Lo que los clientes deben, con los días vencidos.',
+    fuente: 'v_cuentas_por_cobrar',
+    fecha: 'fecha_emision',
+    columnas: [
+      ['cliente', 'Cliente'], ['factura', 'Factura'], ['planta', 'Planta'],
+      ['fecha_emision', 'Emitida', 'fecha'], ['fecha_vencimiento', 'Vence', 'fecha'],
+      ['monto_usd', 'Monto USD', 'money'], ['saldo_usd', 'Saldo USD', 'money'],
+      ['dias_vencido', 'Días vencido', 'num'], ['estado', 'Estado']
+    ],
+    sumas: ['monto_usd', 'saldo_usd']
+  },
+  comisiones: {
+    titulo: 'Comisiones de choferes',
+    detalle: 'Lo que ganó cada chofer en el rango, por prestador.',
+    rpc: 'fn_liquidacion_semanal',
+    columnas: [
+      ['prestador', 'Prestador'], ['chofer', 'Chofer'], ['comision_pct', 'Comisión %', 'num'],
+      ['ventas', 'Ventas', 'num'], ['litros', 'Litros', 'num'],
+      ['base_usd', 'Base USD', 'money'], ['comision_usd', 'Comisión USD', 'money']
+    ],
+    sumas: ['base_usd', 'comision_usd']
+  }
+};
+
+function inicioDeMesISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+}
+
+function pintarReportes() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Reportes</h1>
+        <p>Los cinco informes del día a día, por rango de fechas.</p>
+      </div>
+    </div>
+    ${avisoSinPerfil()}
+    <div class="card" style="padding:14px 16px;margin-bottom:14px">
+      <div class="fila-doble">
+        <div><label for="rep-desde">Desde</label><input id="rep-desde" type="date" value="${inicioDeMesISO()}"></div>
+        <div><label for="rep-hasta">Hasta</label><input id="rep-hasta" type="date" value="${hoyISO()}"></div>
+      </div>
+      <div class="rep-tabs" id="rep-tabs"></div>
+    </div>
+    <div class="card" id="rep-resultado"><div class="empty">Elige un reporte.</div></div>`;
+
+  $('#rep-tabs').innerHTML = Object.entries(REPORTES)
+    .map(([k, r], i) => `<button class="btn btn-sm ${i === 0 ? 'btn-primary' : 'btn-outline'}" data-rep="${k}">${r.titulo}</button>`)
+    .join(' ');
+
+  $('#rep-tabs').querySelectorAll('button[data-rep]').forEach(b =>
+    b.addEventListener('click', () => {
+      $('#rep-tabs').querySelectorAll('button').forEach(x => { x.classList.remove('btn-primary'); x.classList.add('btn-outline'); });
+      b.classList.remove('btn-outline'); b.classList.add('btn-primary');
+      cargarReporte(b.dataset.rep);
+    }));
+  $('#rep-desde').addEventListener('change', () => cargarReporte(estado.reporteActual || 'ventas'));
+  $('#rep-hasta').addEventListener('change', () => cargarReporte(estado.reporteActual || 'ventas'));
+
+  cargarReporte('ventas');
+}
+
+async function cargarReporte(clave) {
+  const r = REPORTES[clave];
+  const cont = $('#rep-resultado');
+  if (!r || !cont) return;
+  estado.reporteActual = clave;
+
+  const desde = $('#rep-desde').value || inicioDeMesISO();
+  const hasta = $('#rep-hasta').value || hoyISO();
+
+  cont.innerHTML = `<div class="skel" style="padding:16px">Cargando ${r.titulo.toLowerCase()}…</div>`;
+
+  let filas = [];
+  let error = null;
+
+  if (r.rpc) {
+    const res = await sb.rpc(r.rpc, { p_desde: desde, p_hasta: hasta });
+    filas = res.data || [];
+    error = res.error;
+  } else {
+    const res = await sb.from(r.fuente).select('*')
+      .gte(r.fecha, desde).lte(r.fecha, hasta)
+      .order(r.fecha, { ascending: false })
+      .limit(500);
+    filas = res.data || [];
+    error = res.error;
+  }
+
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudo cargar el reporte.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  if (!filas.length) {
+    cont.innerHTML = `<div class="empty">Sin datos entre ${fmtFechaCorta(desde)} y ${fmtFechaCorta(hasta)}.</div>`;
+    return;
+  }
+
+  const celda = (fila, [k, t, tipo]) => {
+    const v = fila[k];
+    if (v === null || v === undefined || v === '') return '—';
+    if (tipo === 'money') return '$ ' + fmtNum(v, 2);
+    if (tipo === 'money2') return 'Bs ' + fmtNum(v, 2);
+    if (tipo === 'num') return fmtNum(v, 3);
+    if (tipo === 'fecha') return fmtFechaCorta(v);
+    return escapar(String(v));
+  };
+
+  const cuerpo = filas.map(f => `<tr>${r.columnas.map(c => `<td data-label="${c[1]}">${celda(f, c)}</td>`).join('')}</tr>`).join('');
+
+  const totales = (r.sumas || []).map(k => {
+    const t = filas.reduce((s, f) => s + Number(f[k] || 0), 0);
+    const col = r.columnas.find(c => c[0] === k);
+    return `${col ? col[1] : k}: ${k.includes('ves') ? 'Bs ' : '$ '}${fmtNum(t, 2)}`;
+  }).join(' · ');
+
+  cont.innerHTML = `
+    <div class="kardex-head">
+      <div>
+        <h2>${r.titulo}</h2>
+        <p>${r.detalle}</p>
+      </div>
+      <span class="badge neutral">${filas.length} fila(s)</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>${r.columnas.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead>
+        <tbody>${cuerpo}</tbody>
+      </table>
+    </div>
+    ${totales ? `<p class="hint" style="padding:12px 16px 16px">${totales}</p>` : ''}`;
+}
+
+/* ------------------------------------------------------------- rendiciones */
+
+function pintarRendiciones() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Rendiciones</h1>
+        <p>El efectivo que cada chofer entrega después de cobrar en la calle.</p>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" id="btn-nueva-rendicion">Registrar rendición</button>
+    </div>
+    ${avisoSinPerfil()}
+    <div class="card" id="lista-rendiciones"><div class="skel">Cargando rendiciones…</div></div>`;
+
+  $('#btn-nueva-rendicion').addEventListener('click', abrirModalRendicion);
+  cargarRendiciones();
+}
+
+async function cargarRendiciones() {
+  const cont = $('#lista-rendiciones');
+  if (!cont) return;
+
+  const { data, error } = await sb.from('rendicion')
+    .select('id, fecha, monto_esperado_ves, monto_entregado_ves, diferencia_ves, estado, observaciones, planta:planta_id(nombre), chofer:chofer_id(nombre)')
+    .order('fecha', { ascending: false })
+    .limit(200);
+
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar las rendiciones.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  const filas = data || [];
+  if (!filas.length) {
+    cont.innerHTML = `<div class="empty">Todavía no hay rendiciones.<br><small>Se registran cuando el chofer entrega lo cobrado.</small></div>`;
+    return;
+  }
+
+  cont.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Fecha</th><th>Planta</th><th>Chofer</th><th>Esperado</th><th>Entregado</th><th>Diferencia</th><th>Estado</th></tr></thead>
+        <tbody>${filas.map(r => `<tr>
+          <td data-label="Fecha">${fmtFechaCorta(r.fecha)}</td>
+          <td data-label="Planta">${escapar(r.planta ? r.planta.nombre : '—')}</td>
+          <td data-label="Chofer">${escapar(r.chofer ? r.chofer.nombre : '—')}</td>
+          <td data-label="Esperado">Bs ${fmtNum(r.monto_esperado_ves, 2)}</td>
+          <td data-label="Entregado">Bs ${fmtNum(r.monto_entregado_ves, 2)}</td>
+          <td data-label="Diferencia">Bs ${fmtNum(r.diferencia_ves, 2)}</td>
+          <td data-label="Estado"><span class="badge ${r.estado === 'anulado' ? 'off' : ''}">${r.estado === 'anulado' ? 'Anulada' : 'Activa'}</span></td>
+        </tr>`).join('')}</tbody>
+      </table>
+    </div>
+    <p class="hint" style="padding:12px 16px 16px">${filas.length} rendición(es).</p>`;
+}
+
+async function abrirModalRendicion() {
+  const [{ data: choferes }] = await Promise.all([
+    sb.from('chofer').select('id, nombre').eq('activo', true).order('nombre')
+  ]);
+  estado.choferes = choferes || [];
+
+  $('#rend-planta').innerHTML = (estado.plantas || [])
+    .map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('');
+  const wrap = $('#rend-planta-wrap');
+  if (wrap) wrap.hidden = (estado.plantas || []).length === 1;
+
+  $('#rend-chofer').innerHTML = '<option value="">Sin chofer</option>' +
+    (estado.choferes || []).map(c => `<option value="${c.id}">${escapar(c.nombre)}</option>`).join('');
+  $('#rend-fecha').value = hoyISO();
+  $('#rend-monto').value = '';
+  $('#rend-observaciones').value = '';
+  $('#rend-error').hidden = true;
+  $('#dlg-rendicion').showModal();
+}
+
+async function guardarRendicion() {
+  const err = $('#rend-error');
+  mostrarError(err, '');
+  const plantaId = $('#rend-planta').value;
+  const monto = parseFloat($('#rend-monto').value || '0');
+  if (!plantaId) return mostrarError(err, 'Elige la planta.');
+  if (!(monto >= 0)) return mostrarError(err, 'Escribe el monto entregado.');
+
+  const btn = $('#rend-guardar');
+  btn.disabled = true; btn.textContent = 'Guardando…';
+
+  const { error } = await sb.rpc('fn_registrar_rendicion', {
+    p_planta_id: plantaId,
+    p_fecha: $('#rend-fecha').value || hoyISO(),
+    p_monto_entregado_ves: monto,
+    p_chofer_id: $('#rend-chofer').value || null,
+    p_observaciones: $('#rend-observaciones').value.trim() || null
+  });
+
+  btn.disabled = false; btn.textContent = 'Registrar';
+
+  if (error) return mostrarError(err, traducirError(error));
+  $('#dlg-rendicion').close();
+  toast('Rendición registrada.');
+  cargarRendiciones();
 }
 
 /* ----------------------------------------------------------- nuevo usuario */

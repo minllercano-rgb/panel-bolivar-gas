@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bolívar Gas · Sistema de gestión</title>
 <meta name="theme-color" content="#14653a">
-<link rel="stylesheet" href="styles.css?v=20261221-9">
+<link rel="stylesheet" href="styles.css?v=20261221-10">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314653a'/%3E%3Ctext x='32' y='42' font-family='system-ui,sans-serif' font-size='26' font-weight='700' fill='white' text-anchor='middle'%3EBG%3C/text%3E%3C/svg%3E">
 </head>
 <body>
@@ -87,6 +87,12 @@
       <button class="nav-item" data-vista="caja">
         <span class="nav-ico" aria-hidden="true">🗄️</span> Caja
       </button>
+      <button class="nav-item" data-vista="rendiciones">
+        <span class="nav-ico" aria-hidden="true">🚚</span> Rendiciones
+      </button>
+      <button class="nav-item" data-vista="reportes">
+        <span class="nav-ico" aria-hidden="true">📊</span> Reportes
+      </button>
     </nav>
 
     <main class="content" id="content">
@@ -97,6 +103,51 @@
 
 
 
+
+
+<!-- ============ MODAL RENDICIÓN ============ -->
+<dialog id="dlg-rendicion" class="modal">
+  <form method="dialog" class="modal-card" id="form-rendicion">
+    <header class="modal-head">
+      <h2>Registrar rendición</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+
+    <div class="modal-body">
+      <div class="fila-doble">
+        <div id="rend-planta-wrap">
+          <label for="rend-planta">Planta</label>
+          <select id="rend-planta"></select>
+        </div>
+        <div>
+          <label for="rend-chofer">Chofer</label>
+          <select id="rend-chofer"></select>
+        </div>
+      </div>
+
+      <div class="fila-doble">
+        <div>
+          <label for="rend-fecha">Fecha</label>
+          <input id="rend-fecha" type="date">
+        </div>
+        <div>
+          <label for="rend-monto">Efectivo entregado (Bs)</label>
+          <input id="rend-monto" type="number" min="0" step="0.01" placeholder="0,00">
+        </div>
+      </div>
+
+      <label for="rend-observaciones">Observaciones</label>
+      <input id="rend-observaciones" type="text" placeholder="Opcional">
+
+      <p class="error" id="rend-error" hidden></p>
+    </div>
+
+    <footer class="modal-foot">
+      <button class="btn btn-outline" value="cancel" type="submit">Cancelar</button>
+      <button class="btn btn-primary" type="button" id="rend-guardar">Registrar</button>
+    </footer>
+  </form>
+</dialog>
 
 <!-- ============ MODAL REGISTRAR PAGO ============ -->
 <dialog id="dlg-pago" class="modal">
@@ -384,6 +435,6 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js?v=20261221-9"></script>
+<script src="app.js?v=20261221-10"></script>
 </body>
 </html>

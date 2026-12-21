@@ -312,3 +312,7 @@ td.cell-actions{white-space:nowrap}
 @media (max-width:820px){
   #dlg-pedido .modal-card{width:calc(100vw - 16px)}
 }
+
+/* ---------- reportes ---------- */
+.rep-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.rep-tabs .btn{flex:0 0 auto}
