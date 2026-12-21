@@ -2110,6 +2110,8 @@ async function cargarDetalleVentas(desde, hasta) {
       .gte('venta.fecha_negocio', desde)
       .lte('venta.fecha_negocio', hasta)
       .order('venta(fecha_negocio)', { ascending: false })
+      .order('venta_id', { ascending: true })
+      .order('linea', { ascending: true })
       .range(salto, salto + PAGINA_API - 1);
     if (error) return { data: filas, error };
     const lote = data || [];
