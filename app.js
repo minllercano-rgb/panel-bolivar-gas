@@ -2198,8 +2198,8 @@ async function cargarRubros(desde, hasta) {
         ? (nombreSegmento.get(d.venta ? d.venta.segmento_id : null) || 'Sin segmento')
         : (nombreCalibre.get(d.calibre_id) || 'Sin calibre');
       const clave = bloque + '|' + nombre;
-      const previo = acumulado.get(clave) || { bloque, detalle: nombre, unidades: 0, litros: 0, usd: 0, bs: 0 };
-      previo.unidades += esGranel ? 0 : Number(d.cantidad || 0);
+      const previo = acumulado.get(clave) || { bloque, detalle: nombre, unidades: esGranel ? null : 0, litros: 0, usd: 0, bs: 0 };
+      if (!esGranel) previo.unidades = (previo.unidades || 0) + Number(d.cantidad || 0);
       previo.litros += Number(d.litros || 0);
       previo.usd += Number(d.subtotal_usd || 0);
       previo.bs += Number(d.subtotal_usd || 0) * Number(d.venta ? d.venta.tasa_cambio : 0);
