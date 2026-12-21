@@ -159,6 +159,7 @@ async function entrarAlPanel(sesion) {
     planta: f.planta ? f.planta.nombre : null
   }));
   estado.esAdmin = estado.roles.some(r => r.codigo === 'administrador_general');
+  estado.puedeClientes = estado.esAdmin || estado.roles.some(r => r.codigo === 'administrador_planta');
 
   $('#user-nombre').textContent = estado.perfil.nombre || sesion.user.email;
   const principal = estado.roles[0];
@@ -588,7 +589,7 @@ function pintarClientes() {
         <p>Quiénes compran, con qué segmento y si tienen crédito.</p>
       </div>
       <div class="spacer"></div>
-      ${estado.esAdmin ? '<button class="btn btn-primary" id="btn-nuevo-cliente">Nuevo cliente</button>' : ''}
+      ${estado.puedeClientes ? '<button class="btn btn-primary" id="btn-nuevo-cliente">Nuevo cliente</button>' : ''}
     </div>
     ${avisoSinPerfil()}
     <div class="buscador">
@@ -596,7 +597,7 @@ function pintarClientes() {
     </div>
     <div class="card" id="lista-clientes"><div class="skel">Cargando clientes…</div></div>`;
 
-  if (estado.esAdmin) $('#btn-nuevo-cliente').addEventListener('click', () => abrirModalCliente(null));
+  if (estado.puedeClientes) $('#btn-nuevo-cliente').addEventListener('click', () => abrirModalCliente(null));
   $('#buscar-cliente').addEventListener('input', (e) => pintarTablaClientes(e.target.value));
   cargarClientes();
 }
@@ -643,7 +644,7 @@ function pintarTablaClientes(filtro) {
     const credito = c.es_credito
       ? `<span class="badge">Crédito · $ ${fmtNum(c.limite_credito_usd, 2)}</span>`
       : '<span class="badge neutral">Contado</span>';
-    const acciones = estado.esAdmin
+    const acciones = estado.puedeClientes
       ? `<button class="btn btn-sm btn-outline" data-editar="${c.id}">Editar</button>
          <button class="btn btn-sm ${c.activo ? 'btn-danger' : 'btn-outline'}" data-estado="${c.id}">${c.activo ? 'Desactivar' : 'Activar'}</button>`
       : '';
