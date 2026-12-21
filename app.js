@@ -1724,6 +1724,16 @@ const REPORTES = {
     ],
     sumas: ['litros', 'subtotal']
   },
+  rubro: {
+    titulo: 'Ventas por rubro',
+    detalle: 'Recargas por calibre y granel por segmento, con sus totales.',
+    rubros: true,
+    columnas: [
+      ['bloque', 'Bloque'], ['detalle', 'Calibre o segmento'], ['unidades', 'Unidades', 'entero'],
+      ['litros', 'Litros', 'litros'], ['usd', 'Monto USD', 'money'], ['bs', 'Monto Bs', 'money2']
+    ],
+    sumas: ['unidades', 'litros', 'usd', 'bs']
+  },
   kardex: {
     titulo: 'Kardex y movimientos del tanque',
     detalle: 'Cada entrada y salida de gas, con su saldo y su documento.',
@@ -1851,7 +1861,11 @@ async function cargarReporte(clave) {
   let filas = [];
   let error = null;
 
-  if (r.resumenVentas) {
+  if (r.rubros) {
+    const res = await cargarRubros(desde, hasta);
+    filas = res.data || [];
+    error = res.error;
+  } else if (r.resumenVentas) {
     const res = await resumenVentasDelPeriodo(desde, hasta);
     filas = res.data || [];
     error = res.error;
@@ -1986,6 +2000,18 @@ async function cargarReporte(clave) {
     return `${col ? col[1] : k}: ${valor}`;
   }).join(' · ');
 
+  let totalesExtra = '';
+  if (r.rubros) {
+    const porBloque = (nombre) => filas.filter(f => f.bloque === nombre)
+      .reduce((s, f) => s + Number(f.usd || 0), 0);
+    const rec = porBloque('Recarga'), gra = porBloque('Granel');
+    const litrosBloque = (nombre) => filas.filter(f => f.bloque === nombre)
+      .reduce((s, f) => s + Number(f.litros || 0), 0);
+    totalesExtra = `Recargas: $ ${fmtNum(rec, 2)} (${fmtNum(litrosBloque('Recarga'), 3)} L)`
+      + ` · Granel: $ ${fmtNum(gra, 2)} (${fmtNum(litrosBloque('Granel'), 3)} L)`
+      + ` · Total general: $ ${fmtNum(rec + gra, 2)} (${fmtNum(litrosBloque('Recarga') + litrosBloque('Granel'), 3)} L)`;
+  }
+
   cont.innerHTML = `
     <div class="kardex-head">
       <div>
@@ -2004,7 +2030,8 @@ async function cargarReporte(clave) {
         <tbody>${cuerpo}</tbody>
       </table>
     </div>
-    ${totales ? `<p class="hint" style="padding:12px 16px 16px">${totales}</p>` : ''}`;
+    ${totales ? `<p class="hint" style="padding:12px 16px 6px">${totales}</p>` : ''}
+    ${totalesExtra ? `<p class="hint" style="padding:0 16px 16px;font-weight:600">${totalesExtra}</p>` : ''}`;
 
   const buscador = $('#rep-buscar');
   if (buscador) {
@@ -2054,6 +2081,53 @@ async function traerTodo(construir, tope = 20000) {
     if (lote.length < PAGINA_API) break;
     desde += PAGINA_API;
   }
+  return { data: filas, error: null };
+}
+
+async function cargarRubros(desde, hasta) {
+  const [{ data: calibres }, { data: segmentos }] = await Promise.all([
+    sb.from('calibre').select('id, nombre'),
+    sb.from('segmento').select('id, nombre')
+  ]);
+  const nombreCalibre = new Map((calibres || []).map(c => [c.id, c.nombre]));
+  const nombreSegmento = new Map((segmentos || []).map(s => [s.id, s.nombre]));
+
+  const acumulado = new Map();
+  let salto = 0;
+  for (;;) {
+    const { data, error } = await sb.from('venta_detalle')
+      .select('tipo, calibre_id, cantidad, litros, subtotal_usd, venta:venta_id!inner(fecha_negocio, segmento_id, tasa_cambio, estado)')
+      .gte('venta.fecha_negocio', desde)
+      .lte('venta.fecha_negocio', hasta)
+      .order('venta(fecha_negocio)', { ascending: false })
+      .order('venta_id', { ascending: true })
+      .order('linea', { ascending: true })
+      .range(salto, salto + PAGINA_API - 1);
+    if (error) return { data: [], error };
+    const lote = data || [];
+    lote.forEach(d => {
+      if (d.venta && d.venta.estado && d.venta.estado !== 'emitida') return;
+      const esGranel = d.tipo === 'granel';
+      const bloque = esGranel ? 'Granel' : 'Recarga';
+      const nombre = esGranel
+        ? (nombreSegmento.get(d.venta ? d.venta.segmento_id : null) || 'Sin segmento')
+        : (nombreCalibre.get(d.calibre_id) || 'Sin calibre');
+      const clave = bloque + '|' + nombre;
+      const previo = acumulado.get(clave) || { bloque, detalle: nombre, unidades: 0, litros: 0, usd: 0, bs: 0 };
+      previo.unidades += esGranel ? 0 : Number(d.cantidad || 0);
+      previo.litros += Number(d.litros || 0);
+      previo.usd += Number(d.subtotal_usd || 0);
+      previo.bs += Number(d.subtotal_usd || 0) * Number(d.venta ? d.venta.tasa_cambio : 0);
+      acumulado.set(clave, previo);
+    });
+    if (lote.length < PAGINA_API) break;
+    salto += PAGINA_API;
+  }
+
+  const filas = Array.from(acumulado.values()).sort((a, b) => {
+    if (a.bloque !== b.bloque) return a.bloque === 'Recarga' ? -1 : 1;
+    return String(a.detalle).localeCompare(String(b.detalle));
+  });
   return { data: filas, error: null };
 }
 
