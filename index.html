@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bolívar Gas · Sistema de gestión</title>
+<meta name="theme-color" content="#14653a">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314653a'/%3E%3Ctext x='32' y='42' font-family='system-ui,sans-serif' font-size='26' font-weight='700' fill='white' text-anchor='middle'%3EBG%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<section id="vista-login" class="login-wrap" hidden>
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="logo">BG</div>
+      <div>
+        <h1>Bolívar Gas</h1>
+        <p>Sistema de gestión</p>
+      </div>
+    </div>
+
+    <form id="form-login" autocomplete="on">
+      <label for="login-email">Correo</label>
+      <input id="login-email" name="email" type="email" inputmode="email" autocomplete="username"
+             placeholder="tucorreo@ejemplo.com" required>
+
+      <label for="login-pass">Clave</label>
+      <div class="pass-wrap">
+        <input id="login-pass" name="password" type="password" autocomplete="current-password"
+               placeholder="Tu clave" required>
+        <button type="button" class="ghost-mini" id="btn-ver-clave" aria-label="Mostrar clave">Ver</button>
+      </div>
+
+      <p id="login-error" class="error" role="alert" hidden></p>
+
+      <button type="submit" class="btn btn-primary btn-block" id="btn-entrar">Entrar</button>
+    </form>
+
+    <p class="login-foot">Si no tienes cuenta, pídesela al administrador.</p>
+  </div>
+</section>
+
+<!-- ============ PANEL ============ -->
+<div id="vista-app" class="app" hidden>
+  <header class="topbar">
+    <button class="icon-btn" id="btn-menu" aria-label="Menú" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="topbar-brand">
+      <div class="logo logo-sm">BG</div>
+      <span class="topbar-title">Bolívar Gas</span>
+    </div>
+    <div class="topbar-user">
+      <div class="user-txt">
+        <strong id="user-nombre">—</strong>
+        <span id="user-rol">—</span>
+      </div>
+      <button class="btn btn-outline btn-sm" id="btn-salir">Salir</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="sidenav" id="sidenav" aria-label="Navegación principal">
+      <button class="nav-item active" data-vista="usuarios">
+        <span class="nav-ico" aria-hidden="true">👤</span> Usuarios
+      </button>
+      <div class="nav-sep">Próximamente</div>
+      <button class="nav-item" disabled title="Todavía no está construido">
+        <span class="nav-ico" aria-hidden="true">🏭</span> Plantas y tanques
+      </button>
+      <button class="nav-item" disabled title="Todavía no está construido">
+        <span class="nav-ico" aria-hidden="true">🏷️</span> Tarifas
+      </button>
+      <button class="nav-item" disabled title="Todavía no está construido">
+        <span class="nav-ico" aria-hidden="true">👥</span> Clientes
+      </button>
+      <button class="nav-item" disabled title="Todavía no está construido">
+        <span class="nav-ico" aria-hidden="true">💵</span> Ventas
+      </button>
+    </nav>
+
+    <main class="content" id="content">
+      <!-- vistas se dibujan aquí -->
+    </main>
+  </div>
+</div>
+
+<!-- ============ MODAL NUEVO USUARIO ============ -->
+<dialog id="dlg-usuario" class="modal">
+  <form method="dialog" class="modal-card" id="form-usuario">
+    <header class="modal-head">
+      <h2>Nuevo usuario</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+
+    <div class="modal-body">
+      <label for="nu-nombre">Nombre y apellido</label>
+      <input id="nu-nombre" type="text" required placeholder="Ej. Reynier Lunar">
+
+      <label for="nu-correo">Correo</label>
+      <input id="nu-correo" type="email" required placeholder="persona@ejemplo.com" autocomplete="off">
+
+      <label for="nu-rol">Rol</label>
+      <select id="nu-rol" required></select>
+
+      <div id="nu-planta-wrap">
+        <label for="nu-planta">Planta</label>
+        <select id="nu-planta"></select>
+        <p class="hint" id="nu-planta-hint"></p>
+      </div>
+
+      <label for="nu-clave">Clave temporal</label>
+      <div class="pass-wrap">
+        <input id="nu-clave" type="text" minlength="6" required placeholder="Mínimo 6 caracteres"
+               autocomplete="new-password">
+        <button type="button" class="ghost-mini" id="btn-generar">Generar</button>
+      </div>
+      <p class="hint">Se la das a la persona para que entre la primera vez. Después la cambia.</p>
+
+      <p id="nu-error" class="error" role="alert" hidden></p>
+    </div>
+
+    <footer class="modal-foot">
+      <button type="button" class="btn btn-outline" id="nu-cancelar">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="nu-guardar">Crear usuario</button>
+    </footer>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
+</body>
+</html>
