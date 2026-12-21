@@ -318,3 +318,18 @@ td.cell-actions{white-space:nowrap}
 .rep-tabs .btn{flex:0 0 auto}
 
 .nw { white-space: nowrap; }
+
+/* ---------- marca de agua: isotipo de fondo ---------- */
+#vista-app::before{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:url("assets/isotipo.png") center 46% / min(46vh, 440px) auto no-repeat;
+  opacity:.04;
+}
+#vista-app .layout{position:relative;z-index:1}
+.login-wrap{position:relative;overflow:hidden}
+.login-wrap::before{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:url("assets/isotipo.png") center 32% / min(62vh, 500px) auto no-repeat;
+  filter:brightness(0) invert(1);opacity:.075;
+}
+.login-card{position:relative;z-index:1}
