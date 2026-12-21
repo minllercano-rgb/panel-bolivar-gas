@@ -1993,16 +1993,18 @@ async function cargarReporte(clave) {
   }
 }
 
+const PAGINA_API = 500; // el proyecto devuelve como máximo 500 filas por petición
+
 async function traerTodo(construir, tope = 20000) {
   const filas = [];
   let desde = 0;
   while (filas.length < tope) {
-    const { data, error } = await construir().range(desde, desde + 999);
+    const { data, error } = await construir().range(desde, desde + PAGINA_API - 1);
     if (error) return { data: filas, error };
     const lote = data || [];
     filas.push(...lote);
-    if (lote.length < 1000) break;
-    desde += 1000;
+    if (lote.length < PAGINA_API) break;
+    desde += PAGINA_API;
   }
   return { data: filas, error: null };
 }
