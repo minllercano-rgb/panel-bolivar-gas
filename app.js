@@ -1837,7 +1837,7 @@ async function cargarReporte(clave) {
     const [resCli, resCxc, resVen] = await Promise.all([
       sb.from('cliente').select('id, codigo, nombre, rif, cedula, telefono, limite_credito_usd, segmento:segmento_id(nombre), planta:planta_id(nombre)').order('nombre'),
       sb.from('cuenta_por_cobrar').select('cliente_id, saldo_usd').in('estado', ['pendiente', 'parcial']),
-      traerTodo(() => sb.from('venta').select('id, cliente_id, monto_usd, fecha_negocio').gte('fecha_negocio', desde).lte('fecha_negocio', hasta).order('fecha_negocio'))
+      traerPorDias('venta', 'fecha_negocio', desde, hasta)
     ]);
     error = resCli.error || resCxc.error || resVen.error;
     if (!error) {
@@ -1914,10 +1914,8 @@ async function cargarReporte(clave) {
     filas = res.data || [];
     error = res.error;
   } else {
-    const res = await traerTodo(() => sb.from(r.fuente).select('*')
-      .gte(r.fecha, desde).lte(r.fecha, hasta)
-      .order(r.fecha, { ascending: false }));
-    filas = res.data || [];
+    const res = await traerPorDias(r.fuente, r.fecha, desde, hasta);
+    filas = (res.data || []).sort((a, b) => String(b[r.fecha]).localeCompare(String(a[r.fecha])));
     error = res.error;
   }
 
@@ -1994,6 +1992,29 @@ async function cargarReporte(clave) {
 }
 
 const PAGINA_API = 500; // el proyecto devuelve como máximo 500 filas por petición
+
+// El tope por petición del proyecto es 500 filas, así que se pide día por día.
+async function traerPorDias(fuente, campoFecha, desde, hasta) {
+  const filas = [];
+  const cursor = new Date(desde + 'T12:00:00');
+  const fin = new Date(hasta + 'T12:00:00');
+  while (cursor <= fin) {
+    const dia = isoDe(cursor);
+    let salto = 0;
+    for (;;) {
+      const { data, error } = await sb.from(fuente).select('*')
+        .eq(campoFecha, dia)
+        .range(salto, salto + PAGINA_API - 1);
+      if (error) return { data: filas, error };
+      const lote = data || [];
+      filas.push(...lote);
+      if (lote.length < PAGINA_API) break;
+      salto += PAGINA_API;
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return { data: filas, error: null };
+}
 
 async function traerTodo(construir, tope = 20000) {
   const filas = [];
