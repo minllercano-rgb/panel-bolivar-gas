@@ -613,6 +613,7 @@ function pintarClientes() {
       ${estado.puedeClientes ? '<button class="btn btn-primary" id="btn-nuevo-cliente">Nuevo cliente</button>' : ''}
     </div>
     ${avisoSinPerfil()}
+    <div class="card" id="por-aprobar"><div class="skel">Buscando registros por aprobar…</div></div>
     <div class="buscador">
       <input id="buscar-cliente" type="search" placeholder="Buscar por nombre, código, RIF o teléfono…" aria-label="Buscar cliente">
     </div>
@@ -621,6 +622,8 @@ function pintarClientes() {
   if (estado.puedeClientes) $('#btn-nuevo-cliente').addEventListener('click', () => abrirModalCliente(null));
   $('#buscar-cliente').addEventListener('input', (e) => pintarTablaClientes(e.target.value));
   cargarClientes();
+  if (estado.puedeClientes) cargarPendientes();
+  else { const pa = $('#por-aprobar'); if (pa) pa.remove(); }
 }
 
 async function cargarClientes() {
@@ -2853,3 +2856,148 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#form-usuario').addEventListener('submit', (e) => e.preventDefault());
   iniciar();
 });
+
+/* ------------------------------------------------- clientes por aprobar
+   Los que se registran desde la app nacen pendientes. La planta confirma el
+   segmento (de eso depende el precio) y la planta que los atiende, o rechaza
+   con un motivo. La base es la que manda: estas dos funciones exigen
+   administrador general o administrador de planta. */
+
+async function cargarPendientes() {
+  const cont = $('#por-aprobar');
+  if (!cont) return;
+
+  const { data, error } = await sb.rpc('fn_admin_clientes_pendientes');
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar los registros por aprobar.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+
+  const lista = data || [];
+  estado.pendientes = lista;
+
+  if (!lista.length) {
+    cont.innerHTML = `<div class="empty" style="padding:18px 16px">No hay registros por aprobar.<br><small>Los clientes que se registran desde la app aparecen aquí.</small></div>`;
+    return;
+  }
+
+  const filas = lista.map(c => {
+    const seg = SEGMENTO_ETIQUETA[(c.segmento_declarado || '').toLowerCase()] || c.segmento_declarado || '—';
+    return `<tr>
+      <td class="cell-main" data-label="Cliente">
+        <div class="cell-name">${escapar(c.nombre)}</div>
+        <div class="cell-mail">${escapar(c.codigo)} · ${escapar(c.documento || '—')}</div>
+      </td>
+      <td data-label="Teléfono">${escapar(c.telefono || '—')}</td>
+      <td data-label="Dirección">${escapar(c.direccion || '—')}</td>
+      <td data-label="Declaró"><span class="badge neutral">${escapar(seg)}</span></td>
+      <td data-label="Solicitud">${fmtFecha(c.registrado_en)}</td>
+      <td class="cell-actions" data-label="Acciones">
+        <div class="acciones">
+          <button class="btn btn-sm btn-primary" data-aprobar="${c.cliente_id}">Aprobar</button>
+          <button class="btn btn-sm btn-danger" data-rechazar="${c.cliente_id}">Rechazar</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+
+  cont.innerHTML = `
+    <div class="card-head" style="padding:16px 16px 0">
+      <h2 style="font-size:16px">Por aprobar <span class="badge">${lista.length}</span></h2>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Cliente</th><th>Teléfono</th><th>Dirección</th><th>Declaró</th><th>Solicitud</th><th class="th-acciones">Acciones</th></tr></thead>
+        <tbody>${filas}</tbody>
+      </table>
+    </div>
+    <p class="hint" style="padding:10px 16px 16px">Confirma la clasificación antes de aprobar: un comercio clasificado como comunal pagaría el cilindro de 18 kg a 6,00 en vez de 15,00.</p>`;
+
+  cont.querySelectorAll('button[data-aprobar]').forEach(b =>
+    b.addEventListener('click', () => abrirAprobacion(b.dataset.aprobar)));
+  cont.querySelectorAll('button[data-rechazar]').forEach(b =>
+    b.addEventListener('click', () => rechazarCliente(b.dataset.rechazar)));
+}
+
+function abrirAprobacion(clienteId) {
+  const c = (estado.pendientes || []).find(x => x.cliente_id === clienteId);
+  if (!c) return;
+
+  const declarado = (c.segmento_declarado || '').toLowerCase() === 'comercial' ? 'comercial' : 'comunal';
+  const plantas = estado.plantas || [];
+
+  const dlg = document.createElement('dialog');
+  dlg.className = 'modal';
+  dlg.innerHTML = `
+    <form method="dialog" class="modal-card">
+      <div class="modal-head"><h2>Aprobar a ${escapar(c.nombre)}</h2></div>
+      <div class="modal-body">
+        <p class="hint" style="margin:0 0 12px">${escapar(c.documento || '')} · ${escapar(c.telefono || '')}</p>
+
+        <label for="ap-segmento">Clasificación (define el precio)</label>
+        <select id="ap-segmento">
+          <option value="comunal" ${declarado === 'comunal' ? 'selected' : ''}>Comunal</option>
+          <option value="comercial" ${declarado === 'comercial' ? 'selected' : ''}>Comercial</option>
+        </select>
+
+        <label for="ap-planta">Planta que lo atiende</label>
+        <select id="ap-planta">
+          ${plantas.map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('')}
+        </select>
+
+        <p id="ap-error" class="error" role="alert" hidden></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-cerrar>Cancelar</button>
+        <button type="button" class="btn btn-primary" id="ap-confirmar">Aprobar cliente</button>
+      </div>
+    </form>`;
+  document.body.appendChild(dlg);
+  dlg.showModal();
+
+  const cerrar = () => dlg.remove();
+  dlg.querySelector('[data-cerrar]').addEventListener('click', cerrar);
+
+  dlg.querySelector('#ap-confirmar').addEventListener('click', async () => {
+    const btn = dlg.querySelector('#ap-confirmar');
+    const err = dlg.querySelector('#ap-error');
+    err.hidden = true;
+    btn.disabled = true;
+    btn.textContent = 'Aprobando…';
+
+    const { error } = await sb.rpc('fn_admin_aprobar_cliente', {
+      p_cliente_id: clienteId,
+      p_segmento: dlg.querySelector('#ap-segmento').value,
+      p_planta_id: dlg.querySelector('#ap-planta').value
+    });
+
+    btn.disabled = false;
+    btn.textContent = 'Aprobar cliente';
+
+    if (error) { err.textContent = traducirError(error); err.hidden = false; return; }
+
+    cerrar();
+    toast('Cliente aprobado. Ya puede pedir desde la app.');
+    cargarPendientes();
+    cargarClientes();
+  });
+}
+
+async function rechazarCliente(clienteId) {
+  const c = (estado.pendientes || []).find(x => x.cliente_id === clienteId);
+  const motivo = prompt(`Motivo del rechazo para ${c ? c.nombre : 'este cliente'} (lo verá el cliente):`);
+  if (motivo === null) return;
+  if (!String(motivo).trim()) { toast('Escribe el motivo del rechazo.', 'err'); return; }
+
+  const { error } = await sb.rpc('fn_admin_rechazar_cliente', {
+    p_cliente_id: clienteId,
+    p_motivo: String(motivo).trim()
+  });
+
+  if (error) { toast(traducirError(error), 'err'); return; }
+
+  toast('Registro rechazado. El cliente verá el motivo.');
+  cargarPendientes();
+  cargarClientes();
+}
+
