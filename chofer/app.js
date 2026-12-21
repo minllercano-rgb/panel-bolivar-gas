@@ -12,7 +12,7 @@ const CONFIG = {
 };
 
 const sb = window.supabase.createClient(CONFIG.url, CONFIG.key, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'bg-app-chofer' }
 });
 
 const $ = (s) => document.querySelector(s);
@@ -165,6 +165,7 @@ async function cargarDespachos() {
 
   estado.despachos = data || [];
   const hoy = new Date();
+  $('#ap-nombre').textContent = 'Despachos del día';
   $('#ap-fecha').textContent = fecha(hoy.toISOString().slice(0, 10));
 
   const total = estado.despachos.reduce((s, d) => s + Number(d.monto_usd || 0), 0);

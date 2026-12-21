@@ -9,7 +9,9 @@ const CONFIG = {
 };
 
 const sb = window.supabase.createClient(CONFIG.url, CONFIG.key, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+  // Llave de sesión propia: el panel y las apps viven en el mismo dominio, y
+  // sin esto entrar en una saca la sesión de la otra.
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'bg-app-cliente' }
 });
 
 const $ = (s) => document.querySelector(s);
