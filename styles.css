@@ -256,3 +256,23 @@ td.neg{color:var(--danger);font-weight:600;white-space:nowrap}
   .fila-doble{grid-template-columns:1fr}
   .buscador{max-width:100%}
 }
+
+/* ---------- pedidos ---------- */
+.lineas-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 8px}
+.lineas-head h3{font-size:14.5px}
+.linea-pedido{
+  display:grid;grid-template-columns:128px minmax(0,1fr) 84px 96px 96px 86px 34px;gap:8px;align-items:center;
+  padding:8px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;background:#fafbfa;
+}
+.linea-pedido select,.linea-pedido input{min-height:38px;padding:8px 10px;font-size:14px}
+.linea-pedido .lin-precio,.linea-pedido .lin-sub{font-size:13px;color:var(--muted);text-align:right;white-space:nowrap}
+.total-caja{
+  display:flex;justify-content:space-between;align-items:center;margin:12px 0 4px;padding:12px 14px;
+  border-radius:12px;background:var(--brand-soft);
+}
+.total-caja span{font-weight:600;color:var(--brand-dark)}
+.total-caja strong{font-size:19px;color:var(--brand-dark)}
+@media (max-width:820px){
+  .linea-pedido{grid-template-columns:1fr 1fr;gap:6px}
+  .linea-pedido .lin-precio,.linea-pedido .lin-sub{text-align:left}
+}

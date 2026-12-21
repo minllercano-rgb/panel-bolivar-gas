@@ -162,14 +162,19 @@ async function entrarAlPanel(sesion) {
 }
 
 async function cargarCatalogos() {
-  const [{ data: roles }, { data: plantas }, { data: segmentos }] = await Promise.all([
+  const [{ data: roles }, { data: plantas }, { data: segmentos }, { data: calibres }, { data: granel }] = await Promise.all([
     sb.from('rol').select('id, codigo, nombre, solo_lectura').order('nombre'),
     sb.from('planta').select('id, codigo, nombre').order('nombre'),
-    sb.from('segmento').select('id, codigo, nombre').order('codigo')
+    sb.from('segmento').select('id, codigo, nombre').order('codigo'),
+    sb.from('calibre').select('id, codigo, nombre, kg, litros, orden').eq('activo', true).order('orden'),
+    sb.from('tarifa_granel').select('segmento_id, precio_usd_litro').is('vigente_hasta', null)
   ]);
   estado.catalogoRoles = roles || [];
   estado.plantas = plantas || [];
   estado.segmentos = segmentos || [];
+  estado.calibres = calibres || [];
+  estado.tarifaGranel = {};
+  (granel || []).forEach(g => { estado.tarifaGranel[g.segmento_id] = Number(g.precio_usd_litro); });
 }
 
 /* -------------------------------------------------------------------- vistas */
@@ -179,6 +184,7 @@ function pintarVista() {
   else if (estado.vista === 'plantas') pintarPlantas();
   else if (estado.vista === 'tarifas') pintarTarifas();
   else if (estado.vista === 'clientes') pintarClientes();
+  else if (estado.vista === 'pedidos') pintarPedidos();
 }
 
 function avisoSinPerfil() {
@@ -767,7 +773,348 @@ async function guardarCliente() {
   cargarClientes();
 }
 
+/* ------------------------------------------------------------------ pedidos */
+
+const ESTADO_PEDIDO = {
+  pendiente:   { etiqueta: 'Pendiente',   clase: 'neutral' },
+  en_despacho: { etiqueta: 'En despacho', clase: 'solo' },
+  entregado:   { etiqueta: 'Entregado',   clase: '' },
+  facturado:   { etiqueta: 'Facturado',   clase: '' },
+  anulado:     { etiqueta: 'Anulado',     clase: 'off' }
+};
+
+function hoyISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function pintarPedidos() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Pedidos</h1>
+        <p>Lo que se pidió, de qué planta sale y en qué estado va.</p>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" id="btn-nuevo-pedido">Nuevo pedido</button>
+    </div>
+    ${avisoSinPerfil()}
+    <div class="buscador">
+      <input id="buscar-pedido" type="search" placeholder="Buscar por número, cliente o estado…" aria-label="Buscar pedido">
+    </div>
+    <div class="card" id="lista-pedidos"><div class="skel">Cargando pedidos…</div></div>`;
+
+  $('#btn-nuevo-pedido').addEventListener('click', abrirModalPedido);
+  $('#buscar-pedido').addEventListener('input', (e) => pintarTablaPedidos(e.target.value));
+  cargarPedidos();
+}
+
+async function cargarPedidos() {
+  const cont = $('#lista-pedidos');
+  if (!cont) return;
+
+  const { data, error } = await sb
+    .from('pedido')
+    .select('id, numero_visible, fecha_negocio, estado, monto_usd, condicion_pago, cliente:cliente_id(nombre, codigo), planta:planta_id(nombre)')
+    .order('fecha_negocio', { ascending: false })
+    .order('numero', { ascending: false })
+    .limit(200);
+
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar los pedidos.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  estado.pedidos = data || [];
+  const buscar = $('#buscar-pedido');
+  pintarTablaPedidos(buscar ? buscar.value : '');
+}
+
+function pintarTablaPedidos(filtro) {
+  const cont = $('#lista-pedidos');
+  if (!cont) return;
+
+  const q = String(filtro || '').trim().toLowerCase();
+  const lista = (estado.pedidos || []).filter(p => {
+    if (!q) return true;
+    const est = ESTADO_PEDIDO[p.estado] ? ESTADO_PEDIDO[p.estado].etiqueta : p.estado;
+    return [p.numero_visible, p.cliente && p.cliente.nombre, p.cliente && p.cliente.codigo, est]
+      .some(v => v && String(v).toLowerCase().includes(q));
+  });
+
+  if (!estado.pedidos || !estado.pedidos.length) {
+    cont.innerHTML = `<div class="empty">Todavía no hay pedidos.<br><small>Crea el primero con “Nuevo pedido”.</small></div>`;
+    return;
+  }
+  if (!lista.length) {
+    cont.innerHTML = `<div class="empty">Ningún pedido coincide con “${escapar(filtro)}”.</div>`;
+    return;
+  }
+
+  const filas = lista.map(p => {
+    const est = ESTADO_PEDIDO[p.estado] || { etiqueta: p.estado, clase: 'neutral' };
+    const acciones = [];
+    if (p.estado === 'pendiente') acciones.push(`<button class="btn btn-sm btn-outline" data-estado="${p.id}" data-nuevo="en_despacho">En despacho</button>`);
+    if (p.estado === 'en_despacho') acciones.push(`<button class="btn btn-sm btn-outline" data-estado="${p.id}" data-nuevo="entregado">Entregado</button>`);
+    if (p.estado === 'pendiente' || p.estado === 'en_despacho') acciones.push(`<button class="btn btn-sm btn-danger" data-anular="${p.id}">Anular</button>`);
+
+    return `<tr>
+      <td class="cell-main" data-label="Pedido">
+        <div class="cell-name">${escapar(p.numero_visible || '—')}</div>
+        <div class="cell-mail">${escapar(p.cliente ? p.cliente.nombre : '—')}</div>
+      </td>
+      <td data-label="Planta">${escapar(p.planta ? p.planta.nombre : '—')}</td>
+      <td data-label="Fecha">${fmtFechaCorta(p.fecha_negocio)}</td>
+      <td data-label="Pago"><span class="badge neutral">${p.condicion_pago === 'credito' ? 'Crédito' : 'Contado'}</span></td>
+      <td data-label="Monto">$ ${fmtNum(p.monto_usd, 2)}</td>
+      <td data-label="Estado"><span class="badge ${est.clase}">${est.etiqueta}</span></td>
+      <td class="cell-actions" data-label="">${acciones.join(' ')}</td>
+    </tr>`;
+  }).join('');
+
+  cont.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Pedido</th><th>Planta</th><th>Fecha</th><th>Pago</th><th>Monto</th><th>Estado</th><th></th></tr></thead>
+        <tbody>${filas}</tbody>
+      </table>
+    </div>
+    <p class="hint" style="padding:12px 16px 16px">${lista.length} de ${estado.pedidos.length} pedidos.</p>`;
+
+  cont.querySelectorAll('button[data-estado]').forEach(b =>
+    b.addEventListener('click', () => cambiarEstadoPedido(b.dataset.estado, b.dataset.nuevo)));
+  cont.querySelectorAll('button[data-anular]').forEach(b =>
+    b.addEventListener('click', () => anularPedido(b.dataset.anular)));
+}
+
+async function cambiarEstadoPedido(id, nuevo) {
+  const { error } = await sb.from('pedido').update({ estado: nuevo }).eq('id', id);
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Pedido actualizado.');
+  cargarPedidos();
+}
+
+async function anularPedido(id) {
+  const motivo = window.prompt('Motivo de la anulación');
+  if (motivo === null) return;
+  if (motivo.trim().length < 5) { toast('El motivo es obligatorio.', 'err'); return; }
+  const { error } = await sb.from('pedido').update({
+    estado: 'anulado',
+    anulado_por: estado.sesion.user.id,
+    anulado_en: new Date().toISOString(),
+    motivo_anulacion: motivo.trim()
+  }).eq('id', id);
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Pedido anulado.');
+  cargarPedidos();
+}
+
+async function abrirModalPedido() {
+  const dlg = $('#dlg-pedido');
+  $('#ped-observaciones').value = '';
+  $('#ped-lineas').innerHTML = '';
+  $('#ped-total').textContent = '$ 0,00';
+
+  const { data: clientes } = await sb
+    .from('cliente')
+    .select('id, nombre, codigo, segmento_id, es_credito')
+    .eq('activo', true)
+    .order('nombre');
+  estado.clientesActivos = clientes || [];
+
+  if (!estado.clientesActivos.length) {
+    toast('Primero crea un cliente.', 'err');
+    return;
+  }
+
+  $('#ped-cliente').innerHTML = estado.clientesActivos
+    .map(c => `<option value="${c.id}">${escapar(c.nombre)} · ${escapar(c.codigo)}</option>`).join('');
+
+  $('#ped-planta').innerHTML = estado.plantas
+    .map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('');
+
+  $('#btn-linea').onclick = agregarLineaPedido;
+  agregarLineaPedido();
+  dlg.showModal();
+}
+
+function agregarLineaPedido() {
+  const cont = $('#ped-lineas');
+  const fila = document.createElement('div');
+  fila.className = 'linea-pedido';
+  fila.innerHTML = `
+    <select class="lin-tipo" aria-label="Tipo">
+      <option value="recarga">Recarga</option>
+      <option value="granel">Granel</option>
+    </select>
+    <select class="lin-calibre" aria-label="Calibre"></select>
+    <input class="lin-cantidad" type="number" min="1" step="1" value="1" aria-label="Cantidad">
+    <input class="lin-litros" type="number" min="0.001" step="0.001" placeholder="Litros" aria-label="Litros">
+    <span class="lin-precio">—</span>
+    <span class="lin-sub">$ 0,00</span>
+    <button type="button" class="icon-btn lin-quitar" aria-label="Quitar línea">✕</button>`;
+
+  fila.querySelector('.lin-calibre').innerHTML = estado.calibres
+    .map(c => `<option value="${c.id}">${escapar(c.nombre)}</option>`).join('');
+
+  const tipo = fila.querySelector('.lin-tipo');
+  const cal = fila.querySelector('.lin-calibre');
+  const cant = fila.querySelector('.lin-cantidad');
+  const lit = fila.querySelector('.lin-litros');
+
+  const ajustarTipo = () => {
+    const esRecarga = tipo.value === 'recarga';
+    cal.hidden = !esRecarga;
+    cant.hidden = !esRecarga;
+    lit.hidden = esRecarga;
+    recalcularLinea(fila);
+  };
+  tipo.addEventListener('change', ajustarTipo);
+  cal.addEventListener('change', () => recalcularLinea(fila));
+  cant.addEventListener('input', () => recalcularLinea(fila));
+  lit.addEventListener('input', () => recalcularLinea(fila));
+  fila.querySelector('.lin-quitar').addEventListener('click', () => { fila.remove(); recalcularTotal(); });
+
+  cont.appendChild(fila);
+  ajustarTipo();
+}
+
+function segmentoDelCliente() {
+  const id = $('#ped-cliente').value;
+  const c = (estado.clientesActivos || []).find(x => x.id === id);
+  return c ? c.segmento_id : null;
+}
+
+async function precioRecarga(calibreId) {
+  const seg = segmentoDelCliente();
+  if (!seg) return null;
+  estado.preciosCache = estado.preciosCache || {};
+  const clave = calibreId + '|' + seg;
+  if (estado.preciosCache[clave] !== undefined) return estado.preciosCache[clave];
+
+  const { data, error } = await sb.rpc('fn_tarifa_llenado', {
+    p_calibre_id: calibreId, p_segmento_id: seg, p_fecha: hoyISO()
+  });
+  if (error || data === null || data === undefined) return null;
+  estado.preciosCache[clave] = Number(data);
+  return Number(data);
+}
+
+async function recalcularLinea(fila) {
+  const tipo = fila.querySelector('.lin-tipo').value;
+  const calId = fila.querySelector('.lin-calibre').value;
+  const cant = parseInt(fila.querySelector('.lin-cantidad').value || '0', 10);
+  const litros = parseFloat(fila.querySelector('.lin-litros').value || '0');
+  const precioEl = fila.querySelector('.lin-precio');
+  const subEl = fila.querySelector('.lin-sub');
+
+  let precio = null;
+  let subtotal = 0;
+
+  if (tipo === 'recarga') {
+    precio = await precioRecarga(calId);
+    if (precio !== null) subtotal = Math.round(precio * cant * 100) / 100;
+  } else {
+    const seg = segmentoDelCliente();
+    precio = (estado.tarifaGranel || {})[seg];
+    if (precio === undefined || precio === null) precio = null;
+    if (precio !== null) subtotal = Math.round(precio * litros * 100) / 100;
+  }
+
+  fila.dataset.precio = precio === null ? '' : String(precio);
+  fila.dataset.subtotal = String(subtotal);
+  precioEl.textContent = precio === null ? 'Sin tarifa' : '$ ' + fmtNum(precio, 4);
+  subEl.textContent = '$ ' + fmtNum(subtotal, 2);
+  recalcularTotal();
+}
+
+function recalcularTotal() {
+  let total = 0;
+  document.querySelectorAll('#ped-lineas .linea-pedido').forEach(f => {
+    total += parseFloat(f.dataset.subtotal || '0');
+  });
+  $('#ped-total').textContent = '$ ' + fmtNum(total, 2);
+}
+
+async function guardarPedido() {
+  const clienteId = $('#ped-cliente').value;
+  const plantaId = $('#ped-planta').value;
+  if (!clienteId) return toast('Elige el cliente.', 'err');
+  if (!plantaId) return toast('Elige la planta.', 'err');
+
+  const cliente = (estado.clientesActivos || []).find(c => c.id === clienteId);
+  const filas = Array.from(document.querySelectorAll('#ped-lineas .linea-pedido'));
+  if (!filas.length) return toast('El pedido necesita al menos una línea.', 'err');
+
+  const lineas = [];
+  for (let i = 0; i < filas.length; i++) {
+    const f = filas[i];
+    const tipo = f.querySelector('.lin-tipo').value;
+    const calId = f.querySelector('.lin-calibre').value;
+    const cant = parseInt(f.querySelector('.lin-cantidad').value || '0', 10);
+    const litrosGranel = parseFloat(f.querySelector('.lin-litros').value || '0');
+    const precio = parseFloat(f.dataset.precio || '');
+    if (!precio || precio <= 0) return toast('Falta la tarifa en una de las líneas.', 'err');
+
+    let litros = litrosGranel;
+    if (tipo === 'recarga') {
+      const cal = (estado.calibres || []).find(c => c.id === calId);
+      if (!cal || !(cant > 0)) return toast('Cada recarga necesita calibre y cantidad.', 'err');
+      litros = Math.round(Number(cal.litros) * cant * 1000) / 1000;
+    } else if (!(litrosGranel > 0)) {
+      return toast('El granel necesita litros.', 'err');
+    }
+
+    lineas.push({
+      linea: i + 1,
+      tipo,
+      calibre_id: tipo === 'recarga' ? calId : null,
+      cantidad: tipo === 'recarga' ? cant : null,
+      litros,
+      precio_unitario_usd: precio,
+      subtotal_usd: Math.round(precio * (tipo === 'recarga' ? cant : litros) * 100) / 100
+    });
+  }
+
+  const btn = $('#btn-guardar-pedido');
+  btn.disabled = true;
+  btn.textContent = 'Guardando…';
+
+  const { data: creado, error } = await sb.from('pedido').insert({
+    planta_id: plantaId,
+    cliente_id: clienteId,
+    segmento_id: cliente.segmento_id,
+    condicion_pago: $('#ped-pago').value,
+    registrado_por: estado.perfil.id,
+    observaciones: $('#ped-observaciones').value.trim() || null
+  }).select('id').single();
+
+  if (error) {
+    btn.disabled = false;
+    btn.textContent = 'Crear pedido';
+    toast(traducirError(error), 'err');
+    return;
+  }
+
+  const { error: errLineas } = await sb.from('pedido_linea')
+    .insert(lineas.map(l => ({ ...l, pedido_id: creado.id })));
+
+  btn.disabled = false;
+  btn.textContent = 'Crear pedido';
+
+  if (errLineas) {
+    toast('El pedido quedó sin líneas: ' + traducirError(errLineas), 'err');
+    $('#dlg-pedido').close();
+    cargarPedidos();
+    return;
+  }
+
+  $('#dlg-pedido').close();
+  toast('Pedido creado.');
+  cargarPedidos();
+}
+
 /* ----------------------------------------------------------- nuevo usuario */
+
 
 const ROLES_CON_PLANTA = ['administrador_planta', 'usuario_planta'];
 

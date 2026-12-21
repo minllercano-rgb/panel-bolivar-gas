@@ -75,6 +75,9 @@
       <button class="nav-item" data-vista="clientes">
         <span class="nav-ico" aria-hidden="true">👥</span> Clientes
       </button>
+      <button class="nav-item" data-vista="pedidos">
+        <span class="nav-ico" aria-hidden="true">📋</span> Pedidos
+      </button>
       <div class="nav-sep">Próximamente</div>
       <button class="nav-item" disabled title="Todavía no está construido">
         <span class="nav-ico" aria-hidden="true">💵</span> Ventas
@@ -86,6 +89,55 @@
     </main>
   </div>
 </div>
+
+
+<!-- ============ MODAL NUEVO PEDIDO ============ -->
+<dialog id="dlg-pedido" class="modal">
+  <form method="dialog" class="modal-card" id="form-pedido">
+    <header class="modal-head">
+      <h2>Nuevo pedido</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+
+    <div class="modal-body">
+      <label for="ped-cliente">Cliente</label>
+      <select id="ped-cliente" required></select>
+
+      <div class="fila-doble">
+        <div>
+          <label for="ped-planta">Planta que despacha</label>
+          <select id="ped-planta" required></select>
+        </div>
+        <div>
+          <label for="ped-pago">Condición de pago</label>
+          <select id="ped-pago">
+            <option value="contado">Contado</option>
+            <option value="credito">Crédito</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="lineas-head">
+        <h3>Líneas del pedido</h3>
+        <button type="button" class="btn btn-sm btn-outline" id="btn-linea">Agregar línea</button>
+      </div>
+      <div id="ped-lineas"></div>
+
+      <div class="total-caja">
+        <span>Total</span>
+        <strong id="ped-total">$ 0,00</strong>
+      </div>
+
+      <label for="ped-observaciones">Observaciones</label>
+      <input id="ped-observaciones" type="text" placeholder="Opcional">
+    </div>
+
+    <footer class="modal-foot">
+      <button class="btn btn-outline" value="cancel" type="submit">Cancelar</button>
+      <button class="btn btn-primary" type="button" id="btn-guardar-pedido">Crear pedido</button>
+    </footer>
+  </form>
+</dialog>
 
 <!-- ============ MODAL NUEVO USUARIO ============ -->
 <dialog id="dlg-usuario" class="modal">
