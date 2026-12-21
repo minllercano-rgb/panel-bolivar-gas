@@ -32,7 +32,7 @@ button{font:inherit}
 /* marca de agua: el isotipo de fondo, una sola vez */
 body::before{
   content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
-  background:url("assets/isotipo.png") center 42% / min(58vh, 340px) auto no-repeat;
+  background:url("assets/isotipo.png") center 52% / min(44vh, 280px) auto no-repeat;
   opacity:.045;
 }
 
@@ -183,7 +183,7 @@ input:focus,select:focus{outline:2px solid var(--brand-soft);border-color:var(--
   font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;
   padding:3px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand);
 }
-.pastilla.aviso{background:#fff4e5;color:#8a5300}
+.pastilla.espera{background:#fff4e5;color:#8a5300}
 .pastilla.mal{background:var(--danger-soft);color:var(--danger)}
 .vacio{color:var(--muted);font-size:14px;text-align:center;padding:22px 0}
 

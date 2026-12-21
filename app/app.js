@@ -227,9 +227,10 @@ async function cargarFicha() {
 
 async function cargarTarifas() {
   const [cal, tar] = await Promise.all([sb.rpc('fn_app_calibres'), sb.rpc('fn_app_tarifas')]);
-  if (cal.error) aviso(errorDe(cal.error), true);
-
   estado.calibres = cal.error ? [] : (cal.data || []);
+  if (cal.error) {
+    $('#rc-calibres').innerHTML = '<p class="vacio">La lista de calibres no está disponible en este momento.</p>';
+  }
   estado.tarifas = tar.error ? [] : (tar.data || []);
 
   const granel = estado.tarifas.find(t => t.tipo === 'granel');
@@ -322,7 +323,7 @@ $('#gr-pedir').onclick = () => {
 /* ------------------------------------------------------------ pedidos y saldo */
 
 const ETIQUETA = {
-  pendiente: ['En revisión', 'aviso'],
+  pendiente: ['En revisión', 'espera'],
   en_despacho: ['En camino', ''],
   entregado: ['Entregado', ''],
   facturado: ['Facturado', ''],
