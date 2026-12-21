@@ -174,7 +174,7 @@ async function cargarDespachos() {
     <div><span class="etiqueta">Total del día</span><strong>${plata(total)} USD</strong></div>`;
 
   if (!estado.despachos.length) {
-    cont.innerHTML = '<p class="vacio">No tienes despachos asignados para hoy.</p>';
+    cont.innerHTML = `<p class="vacio">No tienes despachos hoy (${fecha(hoy.toISOString().slice(0, 10))}).<br><small>Toca "Actualizar" para volver a consultar.</small></p>`;
     return;
   }
 

@@ -340,7 +340,7 @@ async function cargarPedidos() {
   if (error) { $('#pd-lista').innerHTML = `<p class="vacio">${errorDe(error)}</p>`; return; }
   const lista = data || [];
   if (!lista.length) {
-    $('#pd-lista').innerHTML = '<p class="vacio">Todavía no tienes pedidos.</p>';
+    $('#pd-lista').innerHTML = '<p class="vacio">Todavía no tienes pedidos.<br><small>Cuando pidas una recarga o granel, aparece aquí.</small></p>';
     return;
   }
   $('#pd-lista').innerHTML = lista.map(p => {
