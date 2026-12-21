@@ -169,6 +169,13 @@ async function entrarAlPanel(sesion) {
 
   await cargarCatalogos();
   conectarAccionesFijas();
+  const cisCancelar = $('#cis-cancelar');
+  if (cisCancelar) cisCancelar.addEventListener('click', () => $('#dlg-cisterna').close());
+  const cisGuardar = $('#cis-guardar');
+  if (cisGuardar) cisGuardar.addEventListener('click', guardarCisterna);
+  const cisForm = $('#form-cisterna');
+  if (cisForm) cisForm.addEventListener('submit', (e) => e.preventDefault());
+
   pintarVista();
 }
 
@@ -203,6 +210,7 @@ async function cargarCatalogos() {
 function pintarVista() {
   if (estado.vista === 'usuarios') pintarUsuarios();
   else if (estado.vista === 'plantas') pintarPlantas();
+  else if (estado.vista === 'cisternas') pintarCisternas();
   else if (estado.vista === 'tarifas') pintarTarifas();
   else if (estado.vista === 'clientes') pintarClientes();
   else if (estado.vista === 'pedidos') pintarPedidos();
@@ -1910,6 +1918,124 @@ function exportarReporte() {
   XLSX.utils.book_append_sheet(libro, hoja, meta.titulo.slice(0, 28));
   XLSX.writeFile(libro, 'reporte-' + meta.clave + '-' + meta.desde + '_' + meta.hasta + '.xlsx');
   toast('Reporte exportado.');
+}
+
+/* --------------------------------------------------------------- cisternas */
+
+function pintarCisternas() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Cisternas</h1>
+        <p>El gas que entra a cada planta, con su guía y su nivel de tanque.</p>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" id="btn-nueva-cisterna">Registrar cisterna</button>
+    </div>
+    ${avisoSinPerfil()}
+    <div class="card" id="lista-cisternas"><div class="skel">Cargando cisternas…</div></div>`;
+
+  $('#btn-nueva-cisterna').addEventListener('click', abrirModalCisterna);
+  cargarCisternas();
+}
+
+async function cargarCisternas() {
+  const cont = $('#lista-cisternas');
+  if (!cont) return;
+
+  const { data, error } = await sb.from('cisterna')
+    .select('id, fecha, numero_guia, proveedor_gas, placa, conductor, galones_guia, galones_recibidos, litros_recibidos, base_calculo, planta:planta_id(nombre), tanque:tanque_id(codigo)')
+    .order('fecha', { ascending: false })
+    .limit(200);
+
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar las cisternas.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  const filas = data || [];
+  if (!filas.length) {
+    cont.innerHTML = `<div class="empty">Todavía no hay cisternas registradas.<br><small>Sin cisterna no entra gas: aquí se registra cada llegada.</small></div>`;
+    return;
+  }
+
+  cont.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Fecha</th><th>Planta</th><th>Tanque</th><th>Proveedor</th><th>Guía</th><th>Placa</th><th>Conductor</th><th>Galones</th><th>Litros</th><th>Base</th></tr></thead>
+        <tbody>${filas.map(c => `<tr>
+          <td data-label="Fecha">${fmtFechaCorta(c.fecha)}</td>
+          <td data-label="Planta">${escapar(c.planta ? c.planta.nombre : '—')}</td>
+          <td data-label="Tanque">${escapar(c.tanque ? c.tanque.codigo : '—')}</td>
+          <td data-label="Proveedor">${escapar(c.proveedor_gas || '—')}</td>
+          <td data-label="Guía">${escapar(c.numero_guia || '—')}</td>
+          <td data-label="Placa">${escapar(c.placa || '—')}</td>
+          <td data-label="Conductor">${escapar(c.conductor || '—')}</td>
+          <td data-label="Galones">${fmtNum(c.galones_recibidos, 3)}</td>
+          <td data-label="Litros">${fmtNum(c.litros_recibidos, 3)} L</td>
+          <td data-label="Base">${escapar(c.base_calculo || '—')}</td>
+        </tr>`).join('')}</tbody>
+      </table>
+    </div>
+    <p class="hint" style="padding:12px 16px 16px">${filas.length} cisterna(s).</p>`;
+}
+
+async function abrirModalCisterna() {
+  $('#cis-planta').innerHTML = (estado.plantas || [])
+    .map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('');
+  const wrap = $('#cis-planta-wrap');
+  if (wrap) wrap.hidden = (estado.plantas || []).length === 1;
+
+  $('#cis-fecha').value = hoyISO();
+  $('#cis-galones').value = '';
+  $('#cis-guia').value = '';
+  $('#cis-proveedor').value = '';
+  $('#cis-placa').value = '';
+  $('#cis-conductor').value = '';
+  $('#cis-observaciones').value = '';
+  $('#cis-error').hidden = true;
+  $('#dlg-cisterna').showModal();
+}
+
+async function guardarCisterna() {
+  const err = $('#cis-error');
+  mostrarError(err, '');
+  const plantaId = $('#cis-planta').value;
+  const galones = parseFloat($('#cis-galones').value || '0');
+  const fecha = $('#cis-fecha').value;
+  if (!plantaId) return mostrarError(err, 'Elige la planta.');
+  if (!(galones > 0)) return mostrarError(err, 'Escribe los galones recibidos.');
+  if (!fecha) return mostrarError(err, 'Elige la fecha.');
+
+  const btn = $('#cis-guardar');
+  btn.disabled = true; btn.textContent = 'Registrando…';
+
+  const { data, error } = await sb.rpc('fn_registrar_ingreso_cisterna', {
+    p_planta_id: plantaId,
+    p_galones: galones,
+    p_numero_guia: $('#cis-guia').value.trim() || null,
+    p_proveedor_gas: $('#cis-proveedor').value.trim() || null,
+    p_placa: $('#cis-placa').value.trim() || null,
+    p_conductor: $('#cis-conductor').value.trim() || null,
+    p_fecha: new Date(fecha + 'T12:00:00').toISOString(),
+    p_observaciones: $('#cis-observaciones').value.trim() || null
+  });
+
+  btn.disabled = false; btn.textContent = 'Registrar cisterna';
+  if (error) return mostrarError(err, traducirError(error));
+
+  const { data: mov } = await sb.from('kardex_tanque')
+    .select('saldo_litros, litros')
+    .eq('cisterna_id', data)
+    .limit(1);
+
+  const litros = mov && mov[0] ? Number(mov[0].litros) : null;
+  const saldo = mov && mov[0] ? Number(mov[0].saldo_litros) : null;
+
+  $('#dlg-cisterna').close();
+  toast(litros !== null
+    ? `Cisterna registrada: entran ${fmtNum(litros, 3)} L` + (saldo !== null ? ` y el tanque queda en ${fmtNum(saldo, 3)} L.` : '.')
+    : 'Cisterna registrada.');
+  cargarCisternas();
 }
 
 /* ------------------------------------------------------------- rendiciones */
