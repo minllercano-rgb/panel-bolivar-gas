@@ -4,6 +4,10 @@ Rehecho el 22/12/2026 a las 13:40 (hora de Caracas). El listado anterior se perd
 
 ## De esta sesión (22/12, tarde)
 
+- **Cliente PRUEBA COBRO ANTES DE FACTURAR 22/12/2026** (código PR-CLI-T1, comercial, a crédito, límite 5.000, Planta Unare), creado para probar el aviso de pago antes de facturar.
+- **Pedido y venta de esa prueba:** venta UNARE-2026-004826 (15,00 USD, 18 kg), su cuenta por cobrar quedó pagada y su pago por transferencia de 14.211,04 Bs (referencia PRUEBA-ANTES-FACTURAR). El aviso de pago quedó confirmado y ligado a ese pago.
+- **Venta UNARE-2026-004823** (24,00 USD, 22/12): es de un pedido de prueba y sigue sin cierre del día.
+
 - **Pedido PED-ANGOSTURA-2026-004890** (Bodega La Sabana 01, Planta Angostura, contado, 6,00 USD, pendiente), creado desde la pantalla de Pedidos para probar el alta.
 - **Pedido PED-UNARE-2026-004889** (id por confirmar en la base), 100 L de granel comunal, estado `en_despacho`, observaciones "PRUEBA GRANEL 22/12/2026 - prueba del aviso de precio al cobrar". Se creó para probar el aviso de precio del granel.
 - **Venta UNARE-2026-004825** (31,00 USD) y su pago en efectivo (29.369,49 Bs), del pedido PED-UNARE-2026-004884, que quedó facturado por la prueba de `fn_cobrar_pedido` (función que ya no existe). Hay que anular la venta o dejar constancia.
