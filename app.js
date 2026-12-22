@@ -1808,11 +1808,12 @@ const REPORTES = {
       ['fecha', 'Fecha', 'fecha'], ['vendido_usd', 'Vendido USD', 'money'],
       ['vendido_ves', 'Vendido Bs', 'money2'], ['litros', 'Litros', 'litros'],
       ['contado_usd', 'Contado USD', 'money'], ['credito_usd', 'Crédito USD', 'money'],
+      ['nota_diferencia', 'Nota diferencia Bs', 'money2'],
       ['cobrado_efectivo', 'Cobrado efectivo', 'money2'], ['cobrado_transferencia', 'Cobrado transferencia', 'money2'],
       ['cobrado_pago_movil', 'Cobrado pago móvil', 'money2'], ['cobrado_tarjeta', 'Cobrado tarjeta', 'money2'],
       ['cobrado_total', 'Total cobrado', 'money2']
     ],
-    sumas: ['vendido_usd', 'vendido_ves', 'litros', 'contado_usd', 'credito_usd',
+    sumas: ['vendido_usd', 'vendido_ves', 'litros', 'contado_usd', 'credito_usd', 'nota_diferencia',
             'cobrado_efectivo', 'cobrado_transferencia', 'cobrado_pago_movil', 'cobrado_tarjeta', 'cobrado_total']
   },
   ventas_detalle: {
@@ -2319,9 +2320,10 @@ async function cargarRubros(desde, hasta) {
 }
 
 async function resumenVentasDelPeriodo(desde, hasta) {
-  const [resVen, resPag] = await Promise.all([
+  const [resVen, resPag, resNota] = await Promise.all([
     traerPorDias('v_ventas_periodo', 'fecha_negocio', desde, hasta),
-    traerPorDias('pago', 'fecha_negocio', desde, hasta)
+    traerPorDias('pago', 'fecha_negocio', desde, hasta),
+    traerPorDias('nota_diferencial', 'fecha_negocio', desde, hasta)
   ]);
   if (resVen.error) return { data: [], error: resVen.error };
   if (resPag.error) return { data: [], error: resPag.error };
@@ -2331,6 +2333,7 @@ async function resumenVentasDelPeriodo(desde, hasta) {
     const clave = String(f).slice(0, 10);
     if (!dias.has(clave)) dias.set(clave, {
       fecha: clave, vendido_usd: 0, vendido_ves: 0, litros: 0, contado_usd: 0, credito_usd: 0,
+      nota_diferencia: 0,
       cobrado_efectivo: 0, cobrado_transferencia: 0, cobrado_pago_movil: 0, cobrado_tarjeta: 0, cobrado_total: 0
     });
     return dias.get(clave);
@@ -2355,6 +2358,12 @@ async function resumenVentasDelPeriodo(desde, hasta) {
     else if (p.metodo === 'pago_movil') d.cobrado_pago_movil += monto;
     else if (p.metodo === 'tarjeta') d.cobrado_tarjeta += monto;
     if (p.metodo !== 'credito') d.cobrado_total += monto;
+  });
+
+  // Diferencia cambiaria: va aparte, no se suma a lo cobrado.
+  (resNota.data || []).forEach(n => {
+    if (n.estado && n.estado !== 'emitida') return;
+    dia(n.fecha_negocio).nota_diferencia += Number(n.diferencia_ves || 0);
   });
 
   return { data: Array.from(dias.values()).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))), error: null };
