@@ -229,8 +229,7 @@ function pintarVista() {
   else if (estado.vista === 'despachos') pintarDespachos();
   else if (estado.vista === 'ventas') pintarVentas();
   else if (estado.vista === 'cobros') pintarCobros();
-  else if (estado.vista === 'zonas') pintarZonas();
-  else if (estado.vista === 'cuentas') pintarCuentasCobro();
+
   else if (estado.vista === 'avisos') pintarAvisos();
   else if (estado.vista === 'caja') pintarCaja();
   else if (estado.vista === 'reportes') pintarReportes();
@@ -401,11 +400,19 @@ function pintarPlantas() {
     <div class="card" id="panel-plantas-punto" style="margin-top:18px">
       <div class="skel">Cargando puntos de las plantas…</div>
     </div>
+    <div class="card" id="panel-zonas" style="margin-top:18px">
+      <div class="skel">Cargando zonas…</div>
+    </div>
+    <div class="card" id="panel-cuentas-cobro" style="margin-top:18px">
+      <div class="skel">Cargando cuentas de cobro…</div>
+    </div>
     <div class="card" id="panel-kardex" style="margin-top:18px">
       <div class="skel">Cargando kardex…</div>
     </div>`;
   cargarPlantas();
   cargarPuntosPlantas();
+  cargarZonas();
+  cargarCuentasCobro();
 }
 
 /* El punto de cada planta se usa para asignar clientes por cercanía.
@@ -423,7 +430,7 @@ async function cargarPuntosPlantas() {
 
   cont.innerHTML = `<div class="kardex-head">
       <div><h2>Punto de cada planta</h2>
-      <p class="ayuda">Con este punto se le asigna la planta más cercana al cliente cuando se registra. Sin punto, la planta no participa.</p></div>
+      <p class="ayuda">La planta la decide la zona. Este punto sólo se usa como respaldo cuando el cliente no tiene zona, y es la dirección que ve el chofer.</p></div>
     </div>
     <div class="tabla-scroll"><table class="tabla">
       <thead><tr><th>Planta</th><th>Latitud</th><th>Longitud</th><th>Radio (km)</th><th></th></tr></thead>
@@ -3326,7 +3333,7 @@ function pintarZonas() {
 }
 
 async function cargarZonas() {
-  const cont = $('#lista-zonas');
+  const cont = $('#panel-zonas');
   if (!cont) return;
   const { data, error } = await sb.from('zona').select('id, nombre, planta_id, activa').order('nombre');
   if (error) {
@@ -3336,7 +3343,11 @@ async function cargarZonas() {
   estado.zonas = data || [];
   if (!estado.plantas || !estado.plantas.length) await cargarCatalogos();
 
-  cont.innerHTML = `<div class="tabla-scroll"><table class="tabla">
+  cont.innerHTML = `<div class="kardex-head">
+      <div><h2>Zonas</h2>
+      <p class="ayuda">La zona que elige el cliente decide su planta. La distancia ya no decide.</p></div>
+    </div>
+    <div class="tabla-scroll"><table class="tabla">
       <thead><tr><th>Zona</th><th>Planta</th><th>Activa</th><th></th></tr></thead>
       <tbody>${estado.zonas.map(z => `
         <tr data-zona="${z.id}">
@@ -3383,7 +3394,7 @@ function pintarCuentasCobro() {
 }
 
 async function cargarCuentasCobro() {
-  const cont = $('#lista-cuentas');
+  const cont = $('#panel-cuentas-cobro');
   if (!cont) return;
   const { data, error } = await sb.from('cuenta_cobro')
     .select('id, planta_id, segmento, banco_nombre, banco_codigo, numero_cuenta, titular, activa')
@@ -3397,7 +3408,11 @@ async function cargarCuentasCobro() {
     const p = (estado.plantas || []).find(x => x.id === id);
     return p ? p.nombre : '—';
   };
-  cont.innerHTML = `<div class="tabla-scroll"><table class="tabla">
+  cont.innerHTML = `<div class="kardex-head">
+      <div><h2>Cuentas de cobro</h2>
+      <p class="ayuda">La cuenta que ve el cliente de cada planta y segmento al pagar por transferencia o pago móvil.</p></div>
+    </div>
+    <div class="tabla-scroll"><table class="tabla">
       <thead><tr><th>Planta</th><th>Segmento</th><th>Banco</th><th>Número de cuenta</th><th>Titular</th><th>Activa</th><th></th></tr></thead>
       <tbody>${lista.map(c => `
         <tr data-cuenta="${c.id}">
