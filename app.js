@@ -1800,7 +1800,7 @@ async function reintentarFiscal(id) {
 const LEYENDA_MONEDA =
   'Este documento se expresa en Bolívares con su equivalente en Dólares Americanos ' +
   'al tipo de cambio corriente del mercado a la fecha de su emisión, según lo establecido ' +
-  'en el artículo 13 numeral 14 de la Providencia Administrativa SNAT/2024/000071 en ' +
+  'en el artículo 13 numeral 14 de la Providencia Administrativa SNAT/2011/00071 en ' +
   'concordancia con el artículo 128 de la Ley del Banco Central de Venezuela (BCV), ' +
   'artículo 25 de la Ley que establece el Impuesto al Valor Agregado (IVA) y 38 del ' +
   'Reglamento General de la Ley que establece el Impuesto al Valor Agregado (RLIVA).';
@@ -1833,14 +1833,21 @@ async function abrirComprobante(ventaId) {
     return;
   }
 
-  const [{ data: lineas }, { data: fiscal }] = await Promise.all([
+  const [{ data: lineas }, { data: fiscal }, { data: leyenda }] = await Promise.all([
     sb.from('venta_detalle')
       .select('linea, tipo, cantidad, litros, precio_unitario_usd, subtotal_usd, calibre:calibre_id(nombre), envase:envase_id(codigo)')
       .eq('venta_id', ventaId).order('linea'),
     sb.from('documento_fiscal')
       .select('numero_documento, numero_control, estado, ambiente')
-      .eq('venta_id', ventaId).eq('tipo', 'factura').maybeSingle()
+      .eq('venta_id', ventaId).eq('tipo', 'factura').maybeSingle(),
+    // La leyenda y la autorización de la imprenta dependen de la fecha de emisión:
+    // la base guarda la que rige para cada tramo y aquí se toma la que corresponde.
+    sb.rpc('fn_leyenda_fiscal', { p_fecha: v.fecha_negocio || null })
   ]);
+
+  const leyendaVigente = (leyenda && leyenda[0]) || null;
+  const leyendaMoneda = (leyendaVigente && leyendaVigente.leyenda_moneda) || LEYENDA_MONEDA;
+  const autorizacionImprenta = leyendaVigente ? leyendaVigente.autorizacion_imprenta : '';
 
   const tasa = Number(v.tasa_cambio || 0);
   const comercial = v.cliente && v.cliente.segmento && v.cliente.segmento.codigo === 'comercial';
@@ -1880,9 +1887,9 @@ async function abrirComprobante(ventaId) {
       <div class="comp-head">
         <div>
           <div class="comp-emisor">${escapar(empresa.nombre || 'Bolívar Gas')}</div>
-          <div class="comp-linea">RIF: ${escapar(empresa.rif || 'no configurado')}</div>
+          <div class="comp-linea">RIF: ${escapar(empresa.rif || 'pendiente')}</div>
           <div class="comp-linea">${escapar(v.planta ? v.planta.nombre : '')}${v.planta && v.planta.direccion ? ' · ' + escapar(v.planta.direccion) : ''}</div>
-          <div class="comp-linea">Tel: ${escapar(empresa.telefono || (v.planta ? v.planta.telefono : '') || 'no configurado')}</div>
+          <div class="comp-linea">Tel: ${escapar(empresa.telefono || (v.planta ? v.planta.telefono : '') || 'pendiente')}</div>
         </div>
         <div class="comp-nums">
           <div><strong>N° de Documento:</strong> ${escapar(fiscal && fiscal.numero_documento ? fiscal.numero_documento : (v.numero_visible || '—'))}</div>
@@ -1926,8 +1933,9 @@ async function abrirComprobante(ventaId) {
       </table>
 
       <div class="comp-tasa">Tasa de Cambio B.C.V. a la fecha de emisión: Bs. ${fmtNum(tasa, 4)}</div>
-      <p class="comp-leyenda">${escapar(LEYENDA_MONEDA)}</p>
-      <div class="comp-pie">${escapar(empresa.nombre || 'Bolívar Gas')} · RIF: ${escapar(empresa.rif || 'no configurado')} · ${escapar(v.planta ? v.planta.nombre : '')}</div>
+      <p class="comp-leyenda">${escapar(leyendaMoneda)}</p>
+      ${esFiscal && autorizacionImprenta ? `<div class="comp-autorizacion">${escapar(autorizacionImprenta)}</div>` : ''}
+      <div class="comp-pie">${escapar(empresa.nombre || 'Bolívar Gas')} · RIF: ${escapar(empresa.rif || 'pendiente')} · ${escapar(v.planta ? v.planta.nombre : '')}</div>
     </div>`;
 }
 

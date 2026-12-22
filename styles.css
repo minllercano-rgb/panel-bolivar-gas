@@ -361,6 +361,7 @@ td.cell-actions{white-space:nowrap}
 .comp-tabla tfoot .total td{background:#eef6f1;font-size:14px}
 .comp-tasa{margin:8px 0;font-weight:600}
 .comp-leyenda{font-size:11px;color:#444;line-height:1.5;margin:8px 0}
+.comp-autorizacion{font-size:11px;color:#444;line-height:1.5;margin:8px 0;padding-top:6px;border-top:1px dashed #d8d8d8}
 .comp-pie{border-top:1px solid #d8d8d8;padding-top:8px;font-size:11px;color:#555;text-align:center}
 @media print{
   body *{visibility:hidden!important}
