@@ -2991,10 +2991,9 @@ function pintarPedidosPlan() {
     return;
   }
   cont.innerHTML = `<div class="ruta-lista">${PLAN.pedidos.map(p => {
-    const marcado = PLAN.paradas.includes(p.id);
     return `<label class="ruta-item" style="cursor:pointer">
       <div style="display:flex;gap:10px;align-items:flex-start">
-        <input type="checkbox" data-plan-ped="${p.id}" ${marcado ? 'checked' : ''}>
+        <input type="checkbox" data-plan-ped="${p.id}" checked>
         <div>
           <div class="cell-name">${escapar(p.numero_visible || '—')}</div>
           <div class="cell-mail">${escapar((p.cliente && p.cliente.nombre) || '')} · ${escapar(p.entrega_direccion || 'sin dirección')}</div>
