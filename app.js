@@ -163,6 +163,25 @@ async function entrarAlPanel(sesion) {
   }
   if (nav) nav.hidden = false;
 
+  // Vigía: si el administrador desactiva la cuenta mientras la sesión está abierta,
+  // en la próxima revisión la pantalla pasa al aviso de acceso no activo.
+  clearInterval(estado.vigiaAcceso);
+  estado.vigiaAcceso = setInterval(async () => {
+    const { data: ahora } = await sb.from('usuario').select('activo').eq('id', uid).maybeSingle();
+    if (ahora && ahora.activo === false) {
+      clearInterval(estado.vigiaAcceso);
+      const n2 = document.getElementById('sidenav');
+      if (n2) n2.hidden = true;
+      $('#user-rol').textContent = 'Sin acceso';
+      $('#content').innerHTML = `
+        <div class="card" style="margin-top:24px;padding:28px">
+          <h2 style="margin-bottom:10px">Tu acceso no está activo</h2>
+          <p>El administrador desactivó esta cuenta mientras la sesión estaba abierta.</p>
+          <p style="margin-top:10px">Habla con el administrador para que la active en <strong>Usuarios</strong>.</p>
+        </div>`;
+    }
+  }, 45000);
+
   const { data: filasRol } = await sb
     .from('usuario_rol')
     .select('planta_id, rol:rol_id(codigo, nombre), planta:planta_id(nombre)')
@@ -290,16 +309,20 @@ async function cargarUsuarios() {
   const cont = $('#lista-usuarios');
   if (!cont) return;
 
-  const { data, error } = await sb
-    .from('usuario')
-    .select('id, nombre, correo, activo, usuario_rol(rol:rol_id(codigo, nombre), planta:planta_id(nombre))')
-    .order('nombre');
+  const { data, error } = await sb.rpc('fn_usuarios_listar');
 
   if (error) {
     cont.innerHTML = `<div class="empty">No se pudieron cargar los usuarios.<br><small>${traducirError(error)}</small></div>`;
     return;
   }
-  estado.usuarios = data || [];
+  // La función devuelve roles y plantas ya resueltos; se arma la misma forma que usa la tabla.
+  estado.usuarios = (data || []).map(u => ({
+    id: u.id, nombre: u.nombre, correo: u.correo, activo: u.activo,
+    usuario_rol: [
+      ...((u.roles || []).map(r => ({ rol: r, planta: null }))),
+      ...((u.plantas || []).map(n => ({ rol: null, planta: { nombre: n } })))
+    ]
+  }));
   pintarTablaUsuarios();
 }
 
