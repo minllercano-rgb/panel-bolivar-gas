@@ -68,6 +68,35 @@ begin
          where id = v_doc.id;
         insert into public.documento_fiscal_evento (documento_id, intento, accion, resultado, codigo, mensaje)
         values (v_doc.id, v_doc.intentos + 1, 'emision', 'ok', v_resp->>'codigo', v_resp->>'mensaje');
+        -- Nota de crédito por el total: anula la venta y devuelve el gas en el mismo acto.
+        if v_doc.tipo = 'nota_credito' then
+          declare
+            v_fact numeric(14,2); v_notas numeric(14,2); v_pago record;
+          begin
+            select coalesce(sum(x.monto_usd), 0) into v_notas from public.documento_fiscal x
+             where x.venta_id = v_doc.venta_id and x.tipo = 'nota_credito' and x.estado = 'enviado';
+            select x.monto_usd into v_fact from public.documento_fiscal x
+             where x.venta_id = v_doc.venta_id and x.tipo = 'factura';
+            if v_fact is not null and v_notas >= v_fact - 0.005 then
+              -- Se opera como el usuario que encoló la nota, para que los candados de planta se cumplan.
+              perform set_config('request.jwt.claims',
+                json_build_object('sub', coalesce(v_doc.creado_por, v_venta.registrada_por)::text, 'role', 'authenticated')::text, true);
+              for v_pago in select id from public.pago where venta_id = v_doc.venta_id and estado = 'activo' loop
+                perform public.fn_anular_pago(v_pago.id, 'Anulación por nota de crédito total');
+              end loop;
+              perform public.fn_anular_venta(v_doc.venta_id, coalesce(v_doc.motivo_anulacion, 'Nota de crédito por el total de la factura'));
+              insert into public.documento_fiscal_evento (documento_id, intento, accion, resultado, mensaje)
+              values (v_doc.id, v_doc.intentos + 1, 'anular_venta', 'ok', 'Nota por el total: venta anulada y gas devuelto al tanque');
+            else
+              insert into public.documento_fiscal_evento (documento_id, intento, accion, resultado, mensaje)
+              values (v_doc.id, v_doc.intentos + 1, 'anular_venta', 'parcial', 'Nota parcial: la venta sigue viva y el gas no se toca');
+            end if;
+          exception when others then
+            insert into public.documento_fiscal_evento (documento_id, intento, accion, resultado, mensaje)
+            values (v_doc.id, v_doc.intentos + 1, 'anular_venta', 'error', left(SQLERRM, 300));
+          end;
+        end if;
+
         -- Se piden el PDF y el XML para guardarlos en la base.
         update public.documento_fiscal set
           solicitud_pdf_id = net.http_post(
