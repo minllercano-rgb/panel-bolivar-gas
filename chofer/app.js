@@ -20,6 +20,10 @@ const sb = window.supabase.createClient(CONFIG.url, CONFIG.key, {
 
 const $ = (s) => document.querySelector(s);
 const plata = (n) => Number(n || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// La fecha del día se cuenta en Caracas: después de las 8 de la noche UTC
+// todavía es el mismo día aquí, y la cabecera no debe adelantarse.
+const hoyCaracas = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Caracas' }).format(new Date());
+
 const fecha = (iso) => {
   if (!iso) return '—';
   const d = new Date(iso.length <= 10 ? iso + 'T12:00:00' : iso);
@@ -227,7 +231,7 @@ async function cargarDespachos() {
   estado.despachos = data || [];
   const hoy = new Date();
   $('#ap-nombre').textContent = 'Despachos del día';
-  $('#ap-fecha').textContent = fecha(hoy.toISOString().slice(0, 10));
+  $('#ap-fecha').textContent = fecha(hoyCaracas());
 
   const total = estado.despachos.reduce((s, d) => s + Number(d.monto_usd || 0), 0);
   $('#resumen').innerHTML = `
@@ -235,7 +239,7 @@ async function cargarDespachos() {
     <div><span class="etiqueta">Total del día</span><strong>${plata(total)} USD</strong></div>`;
 
   if (!estado.despachos.length) {
-    cont.innerHTML = `<p class="vacio">No tienes despachos hoy (${fecha(hoy.toISOString().slice(0, 10))}).<br><small>Toca "Actualizar" para volver a consultar.</small></p>`;
+    cont.innerHTML = `<p class="vacio">No tienes despachos hoy (${fecha(hoyCaracas())}).<br><small>Toca "Actualizar" para volver a consultar.</small></p>`;
     return;
   }
 
