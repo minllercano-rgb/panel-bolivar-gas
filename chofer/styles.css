@@ -264,3 +264,6 @@ textarea{
 /* ---------------- mapa del punto de entrega (solo si hay clave) ---------------- */
 .mapa-lienzo{height:170px;border-radius:12px;overflow:hidden;background:var(--brand-soft);border:1px solid var(--border);margin-bottom:10px}
 #det-punto .btn{text-decoration:none;text-align:center}
+
+/* Ruta del día: pines numerados del mapa */
+.pin-ruta{background:#2f6b46;color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font:600 13px/1 system-ui,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}

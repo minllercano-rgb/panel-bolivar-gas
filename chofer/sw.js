@@ -1,7 +1,7 @@
 /* Bolívar Gas · app del chofer
    Guarda el armazón para que abra sin señal. Los cierres que no suben quedan
    en el teléfono (localStorage) y se reintentan solos. */
-const CACHE = 'bg-chofer-v6';
+const CACHE = 'bg-chofer-v8';
 const ARMazon = ['./','./index.html','./styles.css','./app.js','./manifest.webmanifest','./assets/logo.png','./assets/isotipo.png'];
 
 self.addEventListener('install', (e) => {

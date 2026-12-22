@@ -215,6 +215,93 @@ async function cargarPunto(d) {
   }
 }
 
+/* ------------------------------------------------------------ ruta del día */
+
+let mapaRuta = null;
+
+async function abrirRuta() {
+  mostrar('v-ruta');
+  const cont = $('#ruta-paradas');
+  const vacio = $('#ruta-vacio');
+  cont.innerHTML = '<p class="vacio">Cargando tu ruta…</p>';
+  vacio.hidden = true;
+
+  const { data, error } = await sb.rpc('fn_app_chofer_ruta', { p_fecha: null });
+  if (error) {
+    cont.innerHTML = `<p class="vacio">${errorDe(error)}</p>`;
+    return;
+  }
+  if (!data) {
+    cont.innerHTML = '';
+    $('#ruta-fecha').textContent = fecha(hoyCaracas());
+    vacio.hidden = false;
+    vacio.textContent = 'Todavía no te planificaron una ruta para hoy.';
+    return;
+  }
+
+  $('#ruta-fecha').textContent = fecha(data.fecha);
+  const paradas = data.paradas || [];
+
+  if (!paradas.length) {
+    cont.innerHTML = '';
+    vacio.hidden = false;
+    vacio.textContent = 'La ruta de hoy no tiene paradas.';
+    return;
+  }
+
+  cont.innerHTML = paradas.map(p => `
+    <div class="despacho">
+      <div class="fila">
+        <span class="num">${p.orden}. ${p.numero_visible || ''}</span>
+        <span class="monto">${plata(p.monto_usd)} USD</span>
+      </div>
+      <span class="cliente">${p.cliente || ''}</span>
+      <span class="dir">${p.direccion || 'Sin dirección'}</span>
+      <div class="fila">
+        <span class="det">${p.estado === 'entregado' ? 'Entregado' : 'Pendiente'}</span>
+        ${p.lat != null && p.lng != null
+          ? `<a class="mini" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}" target="_blank" rel="noopener">Ir</a>`
+          : ''}
+      </div>
+    </div>`).join('');
+
+  pintarMapaRuta(paradas);
+}
+
+function pintarMapaRuta(paradas) {
+  const el = document.getElementById('ruta-mapa');
+  if (!el || typeof L === 'undefined') return;
+
+  if (!mapaRuta) {
+    mapaRuta = L.map(el, { scrollWheelZoom: false }).setView([8.28, -62.75], 11);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 18, attribution: '&copy; OpenStreetMap'
+    }).addTo(mapaRuta);
+  }
+  mapaRuta.eachLayer(l => { if (!(l instanceof L.TileLayer)) mapaRuta.removeLayer(l); });
+
+  const puntos = [];
+  paradas.forEach(p => {
+    if (p.lat == null || p.lng == null) return;
+    const ll = [Number(p.lat), Number(p.lng)];
+    L.marker(ll, {
+      icon: L.divIcon({ className: 'pin-ruta', html: String(p.orden), iconSize: [26, 26], iconAnchor: [13, 13] })
+    }).bindPopup(`${p.orden}. ${p.numero_visible || ''}<br>${p.cliente || ''}`).addTo(mapaRuta);
+    puntos.push(ll);
+  });
+
+  if (puntos.length > 1) {
+    L.polyline(puntos, { color: '#2f6b46', weight: 3, opacity: 0.85 }).addTo(mapaRuta);
+    mapaRuta.fitBounds(puntos, { padding: [25, 25] });
+  } else if (puntos.length === 1) {
+    mapaRuta.setView(puntos[0], 14);
+  }
+  setTimeout(() => mapaRuta && mapaRuta.invalidateSize(), 200);
+}
+
+$('#ap-ruta').onclick = () => abrirRuta();
+$('#ruta-volver').onclick = () => { mostrar('v-lista'); };
+
 /* ------------------------------------------------------------ lista */
 
 const ETIQUETA = { programado: 'Programado', en_ruta: 'En ruta' };

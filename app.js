@@ -2864,6 +2864,8 @@ async function exportarReporte() {
 /* --------------------------------------------------------------- despachos */
 
 function pintarDespachos() {
+  const plantas = (estado.plantas || [])
+    .map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('');
   $('#content').innerHTML = `
     <div class="view-head">
       <div>
@@ -2872,8 +2874,250 @@ function pintarDespachos() {
       </div>
     </div>
     ${avisoSinPerfil()}
+    <div class="card" style="padding:14px 16px;margin-bottom:14px">
+      <div class="kardex-head" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+        <div>
+          <h2 style="font-size:15px;margin:0 0 4px">Ruta del día</h2>
+          <p class="hint" style="margin:0">Elegí la planta, los pedidos que salen y el chofer. El orden de las paradas lo arma el sistema.</p>
+        </div>
+      </div>
+      <div class="fiscal-filtros" style="margin-top:12px">
+        <label>Planta<select id="plan-planta">${plantas}</select></label>
+        <label>Fecha<input id="plan-fecha" type="date" value="${hoyLocalISO()}"></label>
+        <label>Prestador<select id="plan-prestador"></select></label>
+        <label>Chofer<select id="plan-chofer"></select></label>
+        <label>Camión<select id="plan-camion"></select></label>
+      </div>
+      <div class="ruta-grid">
+        <div>
+          <h3 style="font-size:14px;margin:14px 0 8px">Pedidos en despacho de esta planta</h3>
+          <div id="plan-pedidos"><div class="skel">Cargando pedidos…</div></div>
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+            <button class="btn btn-outline btn-sm" id="plan-armar">Armar ruta</button>
+            <button class="btn btn-outline btn-sm" id="plan-guardar">Guardar ruta</button>
+          </div>
+        </div>
+        <div>
+          <h3 style="font-size:14px;margin:14px 0 8px">Paradas en orden</h3>
+          <div id="plan-paradas"><div class="empty">Todavía no hay paradas.</div></div>
+        </div>
+      </div>
+      <div id="plan-mapa" style="height:380px;border-radius:12px;overflow:hidden;margin-top:14px"></div>
+    </div>
     <div class="card" id="lista-despachos"><div class="skel">Cargando despachos…</div></div>`;
+
+  $('#plan-planta').addEventListener('change', () => cargarPlanRuta());
+  $('#plan-fecha').addEventListener('change', () => cargarPlanRuta());
+  $('#plan-prestador').addEventListener('change', actualizarChoferesPlan);
+  $('#plan-armar').addEventListener('click', armarRuta);
+  $('#plan-guardar').addEventListener('click', guardarRutaPlan);
   cargarDespachos();
+  cargarPlanRuta();
+}
+
+/* ------------------------------------------------- ruta del día por planta */
+
+const PLAN = { planta: '', fecha: '', pedidos: [], paradas: [], mapa: null, capa: null };
+
+function distancia(a, b) {
+  const dLat = (a[0] - b[0]) * 111.32;
+  const dLng = (a[1] - b[1]) * 111.32 * Math.cos((a[0] + b[0]) / 2 * Math.PI / 180);
+  return Math.sqrt(dLat * dLat + dLng * dLng);
+}
+
+async function cargarPlanRuta() {
+  PLAN.planta = ($('#plan-planta') || {}).value || '';
+  PLAN.fecha = ($('#plan-fecha') || {}).value || hoyLocalISO();
+  PLAN.paradas = [];
+
+  const [{ data: prestadores }, { data: choferes }, { data: camiones }, { data: pedidos }] = await Promise.all([
+    sb.from('prestador').select('id, nombre').eq('activo', true).order('nombre'),
+    sb.from('chofer').select('id, nombre, prestador_id').eq('activo', true).order('nombre'),
+    sb.from('camion').select('id, placa, prestador_id').eq('activo', true).order('placa'),
+    sb.from('pedido')
+      .select('id, numero_visible, monto_usd, entrega_direccion, entrega_lat, entrega_lng, cliente:cliente_id(nombre)')
+      .eq('planta_id', PLAN.planta).eq('estado', 'en_despacho')
+      .order('fecha', { ascending: true }).limit(200)
+  ]);
+
+  estado.prestadores = prestadores || [];
+  estado.choferesRuta = choferes || [];
+  estado.camionesRuta = camiones || [];
+  PLAN.pedidos = pedidos || [];
+
+  $('#plan-prestador').innerHTML = (estado.prestadores || [])
+    .map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('') || '<option value="">Sin prestadores</option>';
+  actualizarChoferesPlan();
+
+  // Si ya hay una ruta planificada para esta planta y este día, se abre para editar.
+  const { data: ruta } = await sb.from('ruta')
+    .select('id, chofer_id, prestador_id, camion_id, ruta_parada(pedido_id, orden)')
+    .eq('planta_id', PLAN.planta).eq('fecha', PLAN.fecha).eq('estado', 'planificada')
+    .order('creado_en', { ascending: false }).limit(1).maybeSingle();
+
+  if (ruta) {
+    PLAN.paradas = (ruta.ruta_parada || []).sort((a, b) => a.orden - b.orden).map(x => x.pedido_id);
+    if (ruta.prestador_id) $('#plan-prestador').value = ruta.prestador_id;
+    actualizarChoferesPlan();
+    if (ruta.chofer_id) $('#plan-chofer').value = ruta.chofer_id;
+    if (ruta.camion_id) $('#plan-camion').value = ruta.camion_id;
+  }
+
+  pintarPedidosPlan();
+  pintarParadasPlan();
+  pintarMapaPlan();
+}
+
+function actualizarChoferesPlan() {
+  const pid = ($('#plan-prestador') || {}).value || '';
+  const ch = (estado.choferesRuta || []).filter(c => !c.prestador_id || c.prestador_id === pid);
+  $('#plan-chofer').innerHTML = ch.length
+    ? ch.map(c => `<option value="${c.id}">${escapar(c.nombre)}</option>`).join('')
+    : '<option value="">Sin choferes</option>';
+  const ca = (estado.camionesRuta || []).filter(c => c.prestador_id === pid);
+  $('#plan-camion').innerHTML = '<option value="">Sin camión</option>' +
+    ca.map(c => `<option value="${c.id}">${escapar(c.placa)}</option>`).join('');
+}
+
+function pintarPedidosPlan() {
+  const cont = $('#plan-pedidos');
+  if (!PLAN.pedidos.length) {
+    cont.innerHTML = '<div class="empty">No hay pedidos en despacho en esta planta.</div>';
+    return;
+  }
+  cont.innerHTML = `<div class="ruta-lista">${PLAN.pedidos.map(p => {
+    const marcado = PLAN.paradas.includes(p.id);
+    return `<label class="ruta-item" style="cursor:pointer">
+      <div style="display:flex;gap:10px;align-items:flex-start">
+        <input type="checkbox" data-plan-ped="${p.id}" ${marcado ? 'checked' : ''}>
+        <div>
+          <div class="cell-name">${escapar(p.numero_visible || '—')}</div>
+          <div class="cell-mail">${escapar((p.cliente && p.cliente.nombre) || '')} · ${escapar(p.entrega_direccion || 'sin dirección')}</div>
+        </div>
+      </div>
+      <span class="cell-mail">USD ${fmtNum(p.monto_usd, 2)}</span>
+    </label>`;
+  }).join('')}</div>`;
+}
+
+function leerSeleccion() {
+  return [...document.querySelectorAll('[data-plan-ped]')].filter(c => c.checked).map(c => c.getAttribute('data-plan-ped'));
+}
+
+function armarRuta() {
+  const ids = leerSeleccion();
+  if (!ids.length) { toast('Marcá al menos un pedido.', 'err'); return; }
+
+  const planta = (estado.plantas || []).find(p => p.id === PLAN.planta) || {};
+  const origen = [Number(planta.latitud || 0), Number(planta.longitud || 0)];
+  const pendientes = ids.map(id => {
+    const p = PLAN.pedidos.find(x => x.id === id) || {};
+    return { id, punto: [Number(p.entrega_lat || 0), Number(p.entrega_lng || 0)] };
+  });
+
+  const orden = [];
+  let actual = origen;
+  while (pendientes.length) {
+    let mejor = 0;
+    for (let i = 1; i < pendientes.length; i++) {
+      if (distancia(actual, pendientes[i].punto) < distancia(actual, pendientes[mejor].punto)) mejor = i;
+    }
+    const elegido = pendientes.splice(mejor, 1)[0];
+    orden.push(elegido.id);
+    actual = elegido.punto;
+  }
+
+  PLAN.paradas = orden;
+  pintarParadasPlan();
+  pintarMapaPlan();
+  toast(`Ruta armada con ${orden.length} paradas. Revisala y guardá.`);
+}
+
+function pintarParadasPlan() {
+  const cont = $('#plan-paradas');
+  if (!PLAN.paradas.length) {
+    cont.innerHTML = '<div class="empty">Todavía no hay paradas.</div>';
+    return;
+  }
+  cont.innerHTML = `<ol class="ruta-paradas">${PLAN.paradas.map((id, i) => {
+    const p = PLAN.pedidos.find(x => x.id === id) || {};
+    return `<li>
+      <div>
+        <div class="cell-name">${i + 1}. ${escapar(p.numero_visible || '—')}</div>
+        <div class="cell-mail">${escapar((p.cliente && p.cliente.nombre) || '')}</div>
+      </div>
+      <div class="ruta-item-der">
+        <button class="btn btn-outline btn-sm" data-plan-subir="${i}" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button class="btn btn-outline btn-sm" data-plan-bajar="${i}" ${i === PLAN.paradas.length - 1 ? 'disabled' : ''}>↓</button>
+      </div>
+    </li>`;
+  }).join('')}</ol>`;
+  cont.querySelectorAll('[data-plan-subir]').forEach(b => b.addEventListener('click', () => {
+    const i = Number(b.getAttribute('data-plan-subir'));
+    [PLAN.paradas[i - 1], PLAN.paradas[i]] = [PLAN.paradas[i], PLAN.paradas[i - 1]];
+    pintarParadasPlan(); pintarMapaPlan();
+  }));
+  cont.querySelectorAll('[data-plan-bajar]').forEach(b => b.addEventListener('click', () => {
+    const i = Number(b.getAttribute('data-plan-bajar'));
+    [PLAN.paradas[i + 1], PLAN.paradas[i]] = [PLAN.paradas[i], PLAN.paradas[i + 1]];
+    pintarParadasPlan(); pintarMapaPlan();
+  }));
+}
+
+function pintarMapaPlan() {
+  const el = document.getElementById('plan-mapa');
+  if (!el || typeof L === 'undefined') return;
+
+  if (!PLAN.mapa) {
+    PLAN.mapa = L.map(el, { scrollWheelZoom: false }).setView([8.28, -62.75], 11);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 18, attribution: '&copy; OpenStreetMap'
+    }).addTo(PLAN.mapa);
+    PLAN.capa = L.layerGroup().addTo(PLAN.mapa);
+  }
+  PLAN.capa.clearLayers();
+
+  const planta = (estado.plantas || []).find(p => p.id === PLAN.planta) || {};
+  const puntos = [];
+  if (planta.latitud && planta.longitud) {
+    const ll = [Number(planta.latitud), Number(planta.longitud)];
+    L.circleMarker(ll, { radius: 7, color: '#0f2f1f', fillColor: '#0f2f1f', fillOpacity: 1 })
+      .bindPopup('Planta').addTo(PLAN.capa);
+    puntos.push(ll);
+  }
+  PLAN.paradas.forEach((id, i) => {
+    const p = PLAN.pedidos.find(x => x.id === id);
+    if (!p || p.entrega_lat == null || p.entrega_lng == null) return;
+    const ll = [Number(p.entrega_lat), Number(p.entrega_lng)];
+    L.marker(ll, { icon: L.divIcon({ className: 'pin-ruta', html: String(i + 1), iconSize: [26, 26], iconAnchor: [13, 13] }) })
+      .bindPopup(`${i + 1}. ${p.numero_visible || ''}<br>${(p.cliente && p.cliente.nombre) || ''}`).addTo(PLAN.capa);
+    puntos.push(ll);
+  });
+  if (puntos.length > 1) {
+    L.polyline(puntos, { color: '#2f6b46', weight: 3, opacity: 0.8 }).addTo(PLAN.capa);
+    PLAN.mapa.fitBounds(puntos, { padding: [30, 30] });
+  } else if (puntos.length === 1) {
+    PLAN.mapa.setView(puntos[0], 13);
+  }
+  setTimeout(() => PLAN.mapa && PLAN.mapa.invalidateSize(), 150);
+}
+
+async function guardarRutaPlan() {
+  if (!PLAN.paradas.length) { toast('Armá la ruta primero.', 'err'); return; }
+  const chofer = ($('#plan-chofer') || {}).value || '';
+  if (!chofer) { toast('Elegí el chofer de la ruta.', 'err'); return; }
+
+  const { error } = await sb.rpc('fn_ruta_guardar', {
+    p_planta_id: PLAN.planta,
+    p_fecha: PLAN.fecha,
+    p_prestador_id: ($('#plan-prestador') || {}).value || null,
+    p_chofer_id: chofer,
+    p_camion_id: ($('#plan-camion') || {}).value || null,
+    p_paradas: PLAN.paradas.map(id => ({ pedido_id: id })),
+    p_observaciones: null
+  });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Ruta guardada. El chofer la ve en su app.');
 }
 
 async function cargarDespachos() {
