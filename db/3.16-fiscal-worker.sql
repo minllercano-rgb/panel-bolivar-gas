@@ -22,6 +22,8 @@ declare
   v_tasa numeric;
   v_comercial boolean;
   v_hecho text := '';
+  v_origen public.documento_fiscal%rowtype;
+  v_tipo_doc text;
 begin
   select * into v_tok from public.fiscal_token where ambiente = 'prueba';
   if v_tok.solicitud_id is not null then
@@ -66,6 +68,21 @@ begin
          where id = v_doc.id;
         insert into public.documento_fiscal_evento (documento_id, intento, accion, resultado, codigo, mensaje)
         values (v_doc.id, v_doc.intentos + 1, 'emision', 'ok', v_resp->>'codigo', v_resp->>'mensaje');
+        -- Se piden el PDF y el XML para guardarlos en la base.
+        update public.documento_fiscal set
+          solicitud_pdf_id = net.http_post(
+            url := v_url || '/api/DescargaArchivo',
+            body := jsonb_build_object('serie','','tipoDocumento', case when v_doc.tipo = 'nota_credito' then '02' else '01' end,
+                                       'numeroDocumento', (v_resp->'resultado'->>'numeroDocumento'), 'tipoArchivo','pdf'),
+            headers := jsonb_build_object('Content-Type','application/json','Authorization','Bearer ' || v_tok.token),
+            timeout_milliseconds := 25000),
+          solicitud_xml_id = net.http_post(
+            url := v_url || '/api/DescargaArchivo',
+            body := jsonb_build_object('serie','','tipoDocumento', case when v_doc.tipo = 'nota_credito' then '02' else '01' end,
+                                       'numeroDocumento', (v_resp->'resultado'->>'numeroDocumento'), 'tipoArchivo','xml'),
+            headers := jsonb_build_object('Content-Type','application/json','Authorization','Bearer ' || v_tok.token),
+            timeout_milliseconds := 25000)
+         where id = v_doc.id;
         v_hecho := v_hecho || 'emitido ' || (v_resp->'resultado'->>'numeroDocumento') || '; ';
       else
         update public.documento_fiscal set
@@ -85,10 +102,28 @@ begin
     end if;
   end loop;
 
+  -- ---------- 3b) guardar PDF y XML descargados ----------
+  for v_doc in select * from public.documento_fiscal where solicitud_pdf_id is not null or solicitud_xml_id is not null loop
+    if v_doc.solicitud_pdf_id is not null then
+      select content::jsonb into v_resp from net._http_response where id = v_doc.solicitud_pdf_id;
+      if v_resp is not null then
+        update public.documento_fiscal set archivo_pdf = v_resp->>'archivo', solicitud_pdf_id = null, actualizado_en = now()
+         where id = v_doc.id;
+      end if;
+    end if;
+    if v_doc.solicitud_xml_id is not null then
+      select content::jsonb into v_resp from net._http_response where id = v_doc.solicitud_xml_id;
+      if v_resp is not null then
+        update public.documento_fiscal set archivo_xml = v_resp->>'archivo', solicitud_xml_id = null, actualizado_en = now()
+         where id = v_doc.id;
+      end if;
+    end if;
+  end loop;
+
   for v_doc in
     select d.* from public.documento_fiscal d
      where d.estado = 'pendiente' and d.ambiente = 'prueba' and d.solicitud_id is null
-       and coalesce(d.proximo_intento, now()) <= now() and d.tipo = 'factura'
+       and coalesce(d.proximo_intento, now()) <= now() and d.tipo in ('factura','nota_credito')
      order by d.creado_en limit 5
   loop
     select * into v_venta from public.venta where id = v_doc.venta_id;
@@ -104,6 +139,10 @@ begin
       v_doc.numero_documento := v_num;
     end if;
 
+    v_tipo_doc := case when v_doc.tipo = 'nota_credito' then '02' else '01' end;
+    if v_doc.documento_origen_id is not null then
+      select * into v_origen from public.documento_fiscal where id = v_doc.documento_origen_id;
+    end if;
     v_tasa := coalesce(v_venta.tasa_cambio, 1);
     select coalesce(c.segmento_id = '00000000-0000-0000-0000-000000000302', false) into v_comercial
       from public.cliente c where c.id = v_venta.cliente_id;
@@ -134,12 +173,17 @@ begin
     v_body := jsonb_build_object('documentoElectronico', jsonb_build_object(
       'encabezado', jsonb_build_object(
         'identificacionDocumento', jsonb_build_object(
-          'tipoDocumento', '01', 'serie', '',
+          'tipoDocumento', v_tipo_doc, 'serie', '',
           'numeroDocumento', lpad(v_doc.numero_documento::text, 8, '0'),
           'fechaEmision', to_char(coalesce(v_venta.fecha_negocio, current_date), 'DD/MM/YYYY'),
           'horaEmision', to_char(now() at time zone 'America/Caracas', 'HH12:MI:SS am'),
           'moneda', 'VES', 'tipoDeVenta', '01',
-          'transaccionId', replace(coalesce(v_doc.transaccion_id, gen_random_uuid())::text, '-', '')),
+          'transaccionId', replace(coalesce(v_doc.transaccion_id, gen_random_uuid())::text, '-', ''),
+          'serieFacturaAfectada', '',
+          'numeroFacturaAfectada', case when v_tipo_doc = '02' then lpad(coalesce(v_origen.numero_documento,0)::text, 8, '0') else null end,
+          'fechaFacturaAfectada', case when v_tipo_doc = '02' then to_char(v_origen.fecha_negocio, 'DD/MM/YYYY') else null end,
+          'montoFacturaAfectada', case when v_tipo_doc = '02' then to_char(v_origen.monto_ves, 'FM999999990.00') else null end,
+          'comentarioFacturaAfectada', case when v_tipo_doc = '02' then left(coalesce(v_doc.motivo_anulacion, v_doc.mensaje_proveedor, 'Nota sobre la factura'), 200) else null end),
         'vendedor', jsonb_build_object('nombre', 'Bolivar Gas'),
         'comprador', jsonb_build_object(
           'tipoIdentificacion', 'V', 'numeroIdentificacion', '24880428',
