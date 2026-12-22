@@ -7,8 +7,7 @@
 <meta name="theme-color" content="#14653a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="assets/isotipo.png">
-<link rel="stylesheet" href="styles.css?v=20261222-1">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="styles.css?v=20261221-7">
 </head>
 <body>
 
@@ -47,7 +46,6 @@
       <strong id="ap-nombre">—</strong>
       <small id="ap-fecha">—</small>
     </div>
-    <button type="button" class="mini" id="ap-ruta">Mi ruta</button>
     <button type="button" class="mini" id="ap-salir">Salir</button>
   </header>
 
@@ -59,23 +57,6 @@
   </main>
 
   <button type="button" class="btn contorno bloque recargar" id="btn-recargar">Actualizar</button>
-</section>
-
-<!-- ================= RUTA ================= -->
-<section id="v-ruta" class="pantalla app" hidden>
-  <header class="barra">
-    <button type="button" class="volver" id="ruta-volver" aria-label="Volver">‹</button>
-    <div class="barra-txt">
-      <strong id="ruta-titulo">Mi ruta</strong>
-      <small id="ruta-fecha">—</small>
-    </div>
-  </header>
-
-  <main>
-    <div id="ruta-paradas" class="lista"></div>
-    <div id="ruta-mapa" style="height:340px;border-radius:14px;overflow:hidden;margin-top:12px"></div>
-    <p id="ruta-vacio" class="vacio" hidden></p>
-  </main>
 </section>
 
 <!-- ================= DETALLE / CIERRE ================= -->
@@ -143,7 +124,6 @@
 <div id="aviso" class="aviso" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=20261222-02"></script>
+<script src="app.js?v=20261221-12"></script>
 </body>
 </html>
