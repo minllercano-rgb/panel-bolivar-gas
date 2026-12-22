@@ -1482,7 +1482,7 @@ async function abrirComprobante(ventaId) {
 
   const [{ data: lineas }, { data: fiscal }] = await Promise.all([
     sb.from('venta_detalle')
-      .select('linea, tipo, litros, precio_unitario_usd, subtotal_usd, calibre:calibre_id(nombre), envase:envase_id(codigo)')
+      .select('linea, tipo, cantidad, litros, precio_unitario_usd, subtotal_usd, calibre:calibre_id(nombre), envase:envase_id(codigo)')
       .eq('venta_id', ventaId).order('linea'),
     sb.from('documento_fiscal')
       .select('numero_documento, numero_control, estado, ambiente')
@@ -1500,7 +1500,8 @@ async function abrirComprobante(ventaId) {
     const desc = l.tipo === 'recarga'
       ? 'Recarga ' + (l.calibre ? l.calibre.nombre : '') + (l.envase ? ' · envase ' + l.envase.codigo : '')
       : (l.tipo === 'granel' ? 'Granel ' + fmtNum(l.litros, 3) + ' L' : 'Cilindro nuevo');
-    return { desc, cant: l.tipo === 'granel' ? fmtNum(l.litros, 3) + ' L' : '1', baseUsd, ivaUsd, totalUsd };
+    const unidades = Number(l.cantidad || 1);
+    return { desc, cant: l.tipo === 'granel' ? fmtNum(l.litros, 3) + ' L' : String(unidades), baseUsd, ivaUsd, totalUsd };
   });
 
   const sum = (k) => filas.reduce((a, f) => a + f[k], 0);
