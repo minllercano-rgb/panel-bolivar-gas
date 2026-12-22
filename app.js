@@ -300,7 +300,7 @@ function pintarTablaUsuarios() {
   const filas = estado.usuarios.map(u => {
     const roles = (u.usuario_rol || []).map(x => x.rol).filter(Boolean);
     const plantas = (u.usuario_rol || []).map(x => x.planta && x.planta.nombre).filter(Boolean);
-    const esGlobal = roles.some(r => ['administrador_general', 'presidencia', 'gerencia'].includes(r.codigo));
+    const esGlobal = roles.some(r => ['master', 'administrador_general', 'presidencia', 'gerencia'].includes(r.codigo));
 
     const badgesRol = roles.length
       ? roles.map(r => `<span class="badge${r.codigo === 'presidencia' || r.codigo === 'gerencia' ? ' solo' : ''}">${r.nombre}</span>`).join(' ')
@@ -348,7 +348,7 @@ function pintarTablaUsuarios() {
 }
 
 async function cambiarEstado(id, activo) {
-  const { error } = await sb.from('usuario').update({ activo }).eq('id', id);
+  const { error } = await sb.rpc('fn_usuario_activar', { p_usuario_id: id, p_activo: activo });
   if (error) { toast(traducirError(error), 'err'); return; }
   toast(activo ? 'Usuario activado.' : 'Usuario desactivado.');
   cargarUsuarios();
@@ -3573,7 +3573,9 @@ function abrirModalUsuario() {
   $('#nu-correo').value = '';
   $('#nu-clave').value = '';
 
+  const soyMaster = (estado.roles || []).some(r => r.codigo === 'master');
   $('#nu-rol').innerHTML = estado.catalogoRoles
+    .filter(r => r.codigo !== 'master' || soyMaster)
     .map(r => `<option value="${r.id}" data-codigo="${r.codigo}">${escapar(r.nombre)}</option>`)
     .join('');
 
@@ -3644,17 +3646,15 @@ async function guardarUsuario() {
 
     const nuevoId = fn.id;
 
-    // 2) perfil del sistema
-    const { error: e1 } = await sb.from('usuario').insert({
-      id: nuevoId, nombre, correo, activo: true
+    // 2) perfil y rol en un solo acto: si algo falla no queda nada a medias
+    const { error: e2 } = await sb.rpc('fn_usuario_crear', {
+      p_auth_id: nuevoId,
+      p_nombre: nombre,
+      p_correo: correo,
+      p_rol_codigo: codigoRol,
+      p_planta_id: plantaId
     });
-    if (e1) throw new Error('La cuenta se creó, pero no se pudo guardar el perfil: ' + traducirError(e1));
-
-    // 3) rol y planta
-    const { error: e2 } = await sb.from('usuario_rol').insert({
-      usuario_id: nuevoId, rol_id: rolId, planta_id: plantaId
-    });
-    if (e2) throw new Error('La cuenta y el perfil se crearon, pero no se pudo asignar el rol: ' + traducirError(e2));
+    if (e2) throw new Error('La cuenta de acceso se creó, pero no se pudo registrar en el sistema: ' + traducirError(e2));
 
     $('#dlg-usuario').close();
     toast(`Usuario creado: ${correo}`);
