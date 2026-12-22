@@ -395,10 +395,77 @@ function pintarPlantas() {
     <div id="tarjetas-tanques" class="grid-tanques">
       <div class="card skel">Cargando tanques…</div>
     </div>
+    <div class="card" id="panel-plantas-punto" style="margin-top:18px">
+      <div class="skel">Cargando puntos de las plantas…</div>
+    </div>
     <div class="card" id="panel-kardex" style="margin-top:18px">
       <div class="skel">Cargando kardex…</div>
     </div>`;
   cargarPlantas();
+  cargarPuntosPlantas();
+}
+
+/* El punto de cada planta se usa para asignar clientes por cercanía.
+   Sin mapa: dos campos y el radio. */
+async function cargarPuntosPlantas() {
+  const cont = $('#panel-plantas-punto');
+  const { data, error } = await sb.from('planta')
+    .select('id, nombre, latitud, longitud, radio_km, activa')
+    .order('nombre');
+
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar las plantas.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+
+  cont.innerHTML = `<div class="kardex-head">
+      <div><h2>Punto de cada planta</h2>
+      <p class="ayuda">Con este punto se le asigna la planta más cercana al cliente cuando se registra. Sin punto, la planta no participa.</p></div>
+    </div>
+    <div class="tabla-scroll"><table class="tabla">
+      <thead><tr><th>Planta</th><th>Latitud</th><th>Longitud</th><th>Radio (km)</th><th></th></tr></thead>
+      <tbody>${(data || []).map(p => `
+        <tr data-planta-punto="${p.id}">
+          <td data-label="Planta">${escapar(p.nombre)}${p.activa ? '' : ' <span class="badge neutral">Inactiva</span>'}</td>
+          <td data-label="Latitud"><input class="inp-punto" data-campo="latitud" type="number" step="0.000001" value="${p.latitud ?? ''}" placeholder="—"></td>
+          <td data-label="Longitud"><input class="inp-punto" data-campo="longitud" type="number" step="0.000001" value="${p.longitud ?? ''}" placeholder="—"></td>
+          <td data-label="Radio"><input class="inp-punto" data-campo="radio_km" type="number" step="0.1" min="0" value="${p.radio_km ?? ''}" placeholder="—"></td>
+          <td><button class="btn btn-outline btn-sm" data-guardar-punto>Guardar</button></td>
+        </tr>`).join('')}
+      </tbody>
+    </table></div>`;
+
+  cont.querySelectorAll('[data-guardar-punto]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const fila = btn.closest('tr[data-planta-punto]');
+      const id = fila.dataset.plantaPunto;
+      const val = (campo) => {
+        const el = fila.querySelector(`[data-campo="${campo}"]`);
+        const v = el.value.trim();
+        return v === '' ? null : Number(v);
+      };
+      const lat = val('latitud'), lng = val('longitud'), radio = val('radio_km');
+
+      if ((lat === null) !== (lng === null)) {
+        aviso('El punto necesita latitud y longitud, o ninguna de las dos.', true); return;
+      }
+      if (lat !== null && (lat < -90 || lat > 90 || lng < -180 || lng > 180)) {
+        aviso('La latitud va de -90 a 90 y la longitud de -180 a 180.', true); return;
+      }
+      if (radio !== null && radio <= 0) {
+        aviso('El radio tiene que ser mayor que cero.', true); return;
+      }
+
+      btn.disabled = true; btn.textContent = 'Guardando…';
+      const { error } = await sb.from('planta')
+        .update({ latitud: lat, longitud: lng, radio_km: radio })
+        .eq('id', id);
+      btn.disabled = false; btn.textContent = 'Guardar';
+
+      if (error) { aviso(traducirError(error), true); return; }
+      aviso('Punto guardado.');
+    });
+  });
 }
 
 async function cargarPlantas() {
