@@ -526,7 +526,8 @@ async function cargarPedidos() {
   }
   $('#pd-lista').innerHTML = lista.map(p => {
     const [txt, clase] = ETIQUETA[p.estado] || [p.estado, ''];
-    const puedePagar = p.estado !== 'anulado';
+    // No se le ofrece pagar algo que ya está pagado ni un pedido anulado.
+    const puedePagar = p.estado !== 'anulado' && !p.pagado;
     return `<div class="item" data-pedido="${p.pedido_id}">
       <div class="item-fila">
         <span class="num">${p.numero_visible}</span>
