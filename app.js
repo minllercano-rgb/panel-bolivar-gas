@@ -397,9 +397,6 @@ function pintarPlantas() {
     <div id="tarjetas-tanques" class="grid-tanques">
       <div class="card skel">Cargando tanques…</div>
     </div>
-    <div class="card" id="panel-plantas-punto" style="margin-top:18px">
-      <div class="skel">Cargando puntos de las plantas…</div>
-    </div>
     <div class="card" id="panel-zonas" style="margin-top:18px">
       <div class="skel">Cargando zonas…</div>
     </div>
@@ -410,7 +407,6 @@ function pintarPlantas() {
       <div class="skel">Cargando kardex…</div>
     </div>`;
   cargarPlantas();
-  cargarPuntosPlantas();
   cargarZonas();
   cargarCuentasCobro();
 }

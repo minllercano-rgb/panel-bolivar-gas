@@ -339,4 +339,4 @@ td.cell-actions{white-space:nowrap}
 .tabs-avisos .btn { white-space:nowrap; }
 
 /* el número de cuenta tiene 20 dígitos: que se vea completo */
-.inp-punto[data-campo="numero_cuenta"]{min-width:16rem;font-variant-numeric:tabular-nums;letter-spacing:.03em}
+.inp-punto[data-campo="numero_cuenta"]{min-width:19rem;font-variant-numeric:tabular-nums;letter-spacing:.03em}
