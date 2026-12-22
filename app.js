@@ -1687,7 +1687,9 @@ async function cargarCaja() {
       <div class="tanque-sub">Contado: Bs ${fmtNum(contadoVes, 2)}</div>
       <div class="tanque-sub">Apertura: Bs ${fmtNum(ap ? ap.monto_inicial_ves : 0, 2)}</div>
       ${ci ? `<div class="tanque-sub">Esperado Bs ${fmtNum(ci.total_efectivo_esperado_ves, 2)} · contado Bs ${fmtNum(ci.total_efectivo_contado_ves, 2)}</div>
-              <div class="tanque-sub">Diferencia Bs ${fmtNum(ci.diferencia_ves, 2)}</div>` : ''}
+              <div class="tanque-sub">Diferencia Bs ${fmtNum(ci.diferencia_ves, 2)}</div>
+              <div class="tanque-sub">De dónde sale el esperado: apertura Bs ${fmtNum(ap ? ap.monto_inicial_ves : 0, 2)} + efectivo de caja Bs ${fmtNum(ci.total_efectivo_caja_ves, 2)} + rendiciones Bs ${fmtNum(ci.total_rendido_ves, 2)} = Bs ${fmtNum(ci.total_efectivo_esperado_ves, 2)}</div>
+              <div class="tanque-sub">Efectivo de caja = los ${ventasP.length ? '' : ''}pagos en efectivo del día registrados en esta planta.</div>` : ''}
       <div class="acciones" style="margin-top:10px">${acciones.join('')}</div>
     </div>`;
   }).join('');
@@ -3373,7 +3375,7 @@ async function cargarZonas() {
 
   cont.innerHTML = `<div class="kardex-head">
       <div><h2>Zonas</h2>
-      <p class="ayuda">La zona que elige el cliente decide su planta. La distancia ya no decide.</p></div>
+      <p class="ayuda">La zona que elige el cliente decide su planta.</p></div>
     </div>
     <div class="tabla-scroll"><table class="tabla">
       <thead><tr><th>Zona</th><th>Planta</th><th>Activa</th><th></th></tr></thead>
@@ -3387,7 +3389,7 @@ async function cargarZonas() {
           <td><button class="btn btn-outline btn-sm" data-guardar-zona>Guardar</button></td>
         </tr>`).join('')}</tbody>
     </table></div>
-    <p class="ayuda">El reparto está cargado como propuesta hasta que el cliente lo confirme.</p>`;
+`;
 
   cont.querySelectorAll('[data-guardar-zona]').forEach(btn => {
     btn.addEventListener('click', async () => {
