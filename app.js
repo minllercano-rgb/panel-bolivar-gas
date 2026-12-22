@@ -147,6 +147,22 @@ async function entrarAlPanel(sesion) {
     .eq('id', uid)
     .maybeSingle();
 
+  // Si el administrador desactivó la cuenta, se dice claro y no se muestra un panel vacío.
+  const nav = document.getElementById('sidenav');
+  if (!perfil || perfil.activo === false) {
+    if (nav) nav.hidden = true;
+    $('#user-nombre').textContent = perfil ? (perfil.nombre || sesion.user.email) : sesion.user.email;
+    $('#user-rol').textContent = 'Sin acceso';
+    $('#content').innerHTML = `
+      <div class="card" style="margin-top:24px;padding:28px">
+        <h2 style="margin-bottom:10px">Tu acceso no está activo</h2>
+        <p>Esta cuenta existe, pero el administrador la desactivó o todavía no le asignó un perfil.</p>
+        <p style="margin-top:10px">Habla con el administrador para que la active en <strong>Usuarios</strong>.</p>
+      </div>`;
+    return;
+  }
+  if (nav) nav.hidden = false;
+
   const { data: filasRol } = await sb
     .from('usuario_rol')
     .select('planta_id, rol:rol_id(codigo, nombre), planta:planta_id(nombre)')
