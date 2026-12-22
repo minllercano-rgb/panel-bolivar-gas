@@ -427,9 +427,9 @@ async function cargarPuntosPlantas() {
       <tbody>${(data || []).map(p => `
         <tr data-planta-punto="${p.id}">
           <td data-label="Planta">${escapar(p.nombre)}${p.activa ? '' : ' <span class="badge neutral">Inactiva</span>'}</td>
-          <td data-label="Latitud"><input class="inp-punto" data-campo="latitud" type="number" step="0.000001" value="${p.latitud ?? ''}" placeholder="—"></td>
-          <td data-label="Longitud"><input class="inp-punto" data-campo="longitud" type="number" step="0.000001" value="${p.longitud ?? ''}" placeholder="—"></td>
-          <td data-label="Radio"><input class="inp-punto" data-campo="radio_km" type="number" step="0.1" min="0" value="${p.radio_km ?? ''}" placeholder="—"></td>
+          <td data-label="Latitud"><input class="inp-punto" data-campo="latitud" type="number" step="0.000001" value="${p.latitud == null ? '' : Number(p.latitud).toFixed(6)}" placeholder="—"></td>
+          <td data-label="Longitud"><input class="inp-punto" data-campo="longitud" type="number" step="0.000001" value="${p.longitud == null ? '' : Number(p.longitud).toFixed(6)}" placeholder="—"></td>
+          <td data-label="Radio"><input class="inp-punto" data-campo="radio_km" type="number" step="0.1" min="0" value="${p.radio_km == null ? '' : Number(p.radio_km).toFixed(1)}" placeholder="—"></td>
           <td><button class="btn btn-outline btn-sm" data-guardar-punto>Guardar</button></td>
         </tr>`).join('')}
       </tbody>
