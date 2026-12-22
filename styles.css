@@ -355,7 +355,7 @@ td.cell-actions{white-space:nowrap}
 .comp-tabla{width:100%;border-collapse:collapse;margin-bottom:10px}
 .comp-tabla th{background:#1f6f4a;color:#fff;font-size:11px;text-transform:uppercase;padding:6px;text-align:left}
 .comp-tabla td{padding:6px;border-bottom:1px solid #ececec}
-.comp-tabla .num{text-align:right;white-space:nowrap}
+.comp-tabla .num{text-align:right;white-space:nowrap;padding-left:8px;padding-right:6px}
 .comp-tabla tfoot td{border-bottom:1px solid #f2f2f2;font-weight:600}
 .comp-tabla tfoot .fuerte td{border-top:1px solid #bbb}
 .comp-tabla tfoot .total td{background:#eef6f1;font-size:14px}

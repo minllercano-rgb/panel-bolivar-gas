@@ -1570,7 +1570,7 @@ async function abrirComprobante(ventaId) {
 
       <div class="comp-tasa">Tasa de Cambio B.C.V. a la fecha de emisión: Bs. ${fmtNum(tasa, 4)}</div>
       <p class="comp-leyenda">${escapar(LEYENDA_MONEDA)}</p>
-      <div class="comp-pie">${escapar(empresa.nombre || 'Bolívar Gas')} · RIF: ${escapar(empresa.rif || '—')} · ${escapar(v.planta ? v.planta.nombre : '')}</div>
+      <div class="comp-pie">${escapar(empresa.nombre || 'Bolívar Gas')} · RIF: ${escapar(empresa.rif || 'no configurado')} · ${escapar(v.planta ? v.planta.nombre : '')}</div>
     </div>`;
 }
 
