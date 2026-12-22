@@ -167,6 +167,7 @@ async function cargarZonasApp() {
   if (!sel) return;
   const { data, error } = await sb.rpc('fn_app_zonas');
   if (error || !Array.isArray(data)) return;
+  estado.zonas = data;
   sel.innerHTML = '<option value="">Elige tu zona</option>' +
     data.map(z => `<option value="${z.id}">${z.nombre}</option>`).join('');
 }
@@ -304,6 +305,18 @@ let mapaRegistro = null;
 // la ficha queda sin punto y el administrador elige la planta.
 let puntoConfirmado = false;
 
+// Punto de referencia de una zona, para centrar el mapa cuando no hay ubicación.
+// Sale de la planta de esa zona; no se muestra en ninguna parte.
+function puntoDeZona(zonaId) {
+  const z = (estado.zonas || []).find(x => x.id === zonaId);
+  return z && z.lat != null && z.lng != null ? { lat: Number(z.lat), lng: Number(z.lng) } : null;
+}
+
+function puntoPorDefecto() {
+  const z = (estado.zonas || []).find(x => /puerto ordaz/i.test(x.nombre));
+  return z && z.lat != null && z.lng != null ? { lat: Number(z.lat), lng: Number(z.lng) } : null;
+}
+
 async function prepararMapaRegistro() {
   const caja = $('#re-mapa');
   if (!CONFIG.mapsKey) { caja.hidden = true; return; }
@@ -311,8 +324,15 @@ async function prepararMapaRegistro() {
   if (mapaRegistro) return;
   try {
     const ubicacion = await ubicacionDelCliente();
-    mapaRegistro = await mapaConPunto($('#re-mapa-lienzo'), ubicacion, true, () => { puntoConfirmado = true; });
+    const centro = ubicacion || puntoDeZona(($('#re-zona') || {}).value) || puntoPorDefecto();
+    mapaRegistro = await mapaConPunto($('#re-mapa-lienzo'), centro, true, () => { puntoConfirmado = true; });
     puntoConfirmado = !!ubicacion;
+    const sel = $('#re-zona');
+    if (sel) sel.addEventListener('change', () => {
+      if (puntoConfirmado) return;
+      const p = puntoDeZona(sel.value) || puntoPorDefecto();
+      if (p && mapaRegistro) mapaRegistro.marcar(p.lat, p.lng);
+    });
   } catch (e) {
     caja.hidden = true;
   }
@@ -348,7 +368,12 @@ async function prepararPuntoPedido(pagina) {
   // Manda dónde está el cliente ahora. El punto guardado es solo una sugerencia
   // para cuando no hay permiso de ubicación.
   const aqui = await ubicacionDelCliente();
-  const inicial = puntoPedido || aqui
+  let centroZona = null;
+  if (!aqui && !puntoPedido) {
+    const { data } = await sb.rpc('fn_app_centro_zona');
+    if (data && data.lat != null && data.lng != null) centroZona = { lat: Number(data.lat), lng: Number(data.lng) };
+  }
+  const inicial = puntoPedido || aqui || centroZona || puntoPorDefecto()
     || (ficha.latitud != null && ficha.longitud != null
         ? { lat: Number(ficha.latitud), lng: Number(ficha.longitud) } : null);
   $('#punto-dir').textContent = ficha.direccion || 'Sin dirección en la ficha.';
