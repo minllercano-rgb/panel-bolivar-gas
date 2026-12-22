@@ -4,6 +4,8 @@ Rehecho el 22/12/2026 a las 13:40 (hora de Caracas). El listado anterior se perd
 
 ## De esta sesión (22/12, tarde)
 
+- **Usuario de prueba PRUEBA Usuario Planta Caicara** (prueba.planta@bolivargas.app, rol usuario de planta, Planta Caicara), creado para probar el aislamiento por planta y la desactivación. Se borra antes de entregar (perfil, rol y cuenta de acceso).
+
 - **Cliente PRUEBA COBRO ANTES DE FACTURAR 22/12/2026** (código PR-CLI-T1, comercial, a crédito, límite 5.000, Planta Unare), creado para probar el aviso de pago antes de facturar.
 - **Pedido y venta de esa prueba:** venta UNARE-2026-004826 (15,00 USD, 18 kg), su cuenta por cobrar quedó pagada y su pago por transferencia de 14.211,04 Bs (referencia PRUEBA-ANTES-FACTURAR). El aviso de pago quedó confirmado y ligado a ese pago.
 - **Venta UNARE-2026-004823** (24,00 USD, 22/12): es de un pedido de prueba y sigue sin cierre del día.
