@@ -333,3 +333,7 @@ td.cell-actions{white-space:nowrap}
   filter:brightness(0) invert(1);opacity:.075;
 }
 .login-card{position:relative;z-index:1}
+
+/* pestañas de pagos por confirmar */
+.tabs-avisos { display:flex; gap:.5rem; margin:0 0 1rem; flex-wrap:wrap; }
+.tabs-avisos .btn { white-space:nowrap; }

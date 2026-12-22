@@ -229,6 +229,9 @@ function pintarVista() {
   else if (estado.vista === 'despachos') pintarDespachos();
   else if (estado.vista === 'ventas') pintarVentas();
   else if (estado.vista === 'cobros') pintarCobros();
+  else if (estado.vista === 'zonas') pintarZonas();
+  else if (estado.vista === 'cuentas') pintarCuentasCobro();
+  else if (estado.vista === 'avisos') pintarAvisos();
   else if (estado.vista === 'caja') pintarCaja();
   else if (estado.vista === 'reportes') pintarReportes();
   else if (estado.vista === 'rendiciones') pintarRendiciones();
@@ -3305,3 +3308,243 @@ async function cambiarEstadoChofer(choferId) {
   cargarChoferes();
 }
 
+
+/* ------------------------------------------------------------ zonas (2.6)
+   La zona que elige el cliente decide la planta. La distancia no decide. */
+
+function pintarZonas() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Zonas</h1>
+        <p>Cada zona manda a una planta. El cliente elige la suya al registrarse y la planta sale de ahí.</p>
+      </div>
+    </div>
+    ${avisoSinPerfil()}
+    <div class="card" id="lista-zonas"><div class="skel">Cargando zonas…</div></div>`;
+  cargarZonas();
+}
+
+async function cargarZonas() {
+  const cont = $('#lista-zonas');
+  if (!cont) return;
+  const { data, error } = await sb.from('zona').select('id, nombre, planta_id, activa').order('nombre');
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar las zonas.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  estado.zonas = data || [];
+  if (!estado.plantas || !estado.plantas.length) await cargarCatalogos();
+
+  cont.innerHTML = `<div class="tabla-scroll"><table class="tabla">
+      <thead><tr><th>Zona</th><th>Planta</th><th>Activa</th><th></th></tr></thead>
+      <tbody>${estado.zonas.map(z => `
+        <tr data-zona="${z.id}">
+          <td data-label="Zona"><input class="inp-punto" data-campo="nombre" value="${escapar(z.nombre)}"></td>
+          <td data-label="Planta"><select class="inp-punto" data-campo="planta_id">
+            ${(estado.plantas || []).map(p => `<option value="${p.id}"${p.id === z.planta_id ? ' selected' : ''}>${escapar(p.nombre)}</option>`).join('')}
+          </select></td>
+          <td data-label="Activa"><input type="checkbox" data-campo="activa"${z.activa ? ' checked' : ''}></td>
+          <td><button class="btn btn-outline btn-sm" data-guardar-zona>Guardar</button></td>
+        </tr>`).join('')}</tbody>
+    </table></div>
+    <p class="ayuda">El reparto está cargado como propuesta hasta que el cliente lo confirme.</p>`;
+
+  cont.querySelectorAll('[data-guardar-zona]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const fila = btn.closest('tr[data-zona]');
+      const nombre = fila.querySelector('[data-campo="nombre"]').value.trim();
+      const plantaId = fila.querySelector('[data-campo="planta_id"]').value;
+      const activa = fila.querySelector('[data-campo="activa"]').checked;
+      if (nombre.length < 3) { aviso('La zona necesita un nombre.', true); return; }
+      btn.disabled = true; btn.textContent = 'Guardando…';
+      const { error } = await sb.from('zona').update({ nombre, planta_id: plantaId, activa }).eq('id', fila.dataset.zona);
+      btn.disabled = false; btn.textContent = 'Guardar';
+      if (error) { aviso(traducirError(error), true); return; }
+      aviso('Zona guardada.');
+    });
+  });
+}
+
+/* --------------------------------------------------- cuentas de cobro (2.5)
+   La cuenta que ve el cliente al pagar por transferencia o pago móvil. */
+
+function pintarCuentasCobro() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Cuentas de cobro</h1>
+        <p>La cuenta que ve el cliente de cada planta y segmento al pagar por transferencia o pago móvil. Sin titular, la app no la muestra.</p>
+      </div>
+    </div>
+    ${avisoSinPerfil()}
+    <div class="card" id="lista-cuentas"><div class="skel">Cargando cuentas…</div></div>`;
+  cargarCuentasCobro();
+}
+
+async function cargarCuentasCobro() {
+  const cont = $('#lista-cuentas');
+  if (!cont) return;
+  const { data, error } = await sb.from('cuenta_cobro')
+    .select('id, planta_id, segmento, banco_nombre, banco_codigo, numero_cuenta, titular, activa')
+    .order('planta_id').order('segmento');
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar las cuentas.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  const lista = data || [];
+  const planta = (id) => {
+    const p = (estado.plantas || []).find(x => x.id === id);
+    return p ? p.nombre : '—';
+  };
+  cont.innerHTML = `<div class="tabla-scroll"><table class="tabla">
+      <thead><tr><th>Planta</th><th>Segmento</th><th>Banco</th><th>Número de cuenta</th><th>Titular</th><th>Activa</th><th></th></tr></thead>
+      <tbody>${lista.map(c => `
+        <tr data-cuenta="${c.id}">
+          <td data-label="Planta">${escapar(planta(c.planta_id))}</td>
+          <td data-label="Segmento">${c.segmento === 'comunal' ? 'Comunal' : 'Comercial'}</td>
+          <td data-label="Banco">${escapar(c.banco_nombre)} <span class="cell-mail">${escapar(c.banco_codigo)}</span></td>
+          <td data-label="Número de cuenta"><input class="inp-punto" data-campo="numero_cuenta" inputmode="numeric" value="${escapar(c.numero_cuenta)}"></td>
+          <td data-label="Titular"><input class="inp-punto" data-campo="titular" value="${escapar(c.titular || '')}" placeholder="Sin titular"></td>
+          <td data-label="Activa"><input type="checkbox" data-campo="activa"${c.activa ? ' checked' : ''}></td>
+          <td><button class="btn btn-outline btn-sm" data-guardar-cuenta>Guardar</button></td>
+        </tr>`).join('')}</tbody>
+    </table></div>`;
+
+  cont.querySelectorAll('[data-guardar-cuenta]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const fila = btn.closest('tr[data-cuenta]');
+      const numero = fila.querySelector('[data-campo="numero_cuenta"]').value.replace(/\D/g, '');
+      const titular = fila.querySelector('[data-campo="titular"]').value.trim();
+      const activa = fila.querySelector('[data-campo="activa"]').checked;
+      if (numero.length !== 20) { aviso('El número de cuenta tiene 20 dígitos.', true); return; }
+      btn.disabled = true; btn.textContent = 'Guardando…';
+      const { error } = await sb.from('cuenta_cobro')
+        .update({ numero_cuenta: numero, titular: titular || null, activa })
+        .eq('id', fila.dataset.cuenta);
+      btn.disabled = false; btn.textContent = 'Guardar';
+      if (error) { aviso(traducirError(error), true); return; }
+      aviso('Cuenta guardada.');
+    });
+  });
+}
+
+/* ----------------------------------------------- pagos por confirmar (2.5)
+   El cliente avisa que pagó con su recibo; la planta confirma o rechaza. */
+
+function pintarAvisos() {
+  const est = estado.avisosEstado || 'por_confirmar';
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Pagos por confirmar</h1>
+        <p>Lo que el cliente dice haber pagado por transferencia o pago móvil. El pedido no queda pagado hasta que la planta lo confirma.</p>
+      </div>
+    </div>
+    ${avisoSinPerfil()}
+    <div class="tabs-avisos" id="tabs-avisos">
+      ${[['por_confirmar', 'Por confirmar'], ['confirmado', 'Confirmados'], ['rechazado', 'Rechazados']]
+        .map(([k, t]) => `<button class="btn ${k === est ? '' : 'btn-outline'} btn-sm" data-estado-aviso="${k}">${t}</button>`).join(' ')}
+    </div>
+    <div class="card" id="lista-avisos"><div class="skel">Cargando pagos…</div></div>
+    <div class="card" id="lista-saldos"><div class="skel">Cargando saldos a favor…</div></div>`;
+
+  document.querySelectorAll('[data-estado-aviso]').forEach(b => {
+    b.addEventListener('click', () => { estado.avisosEstado = b.dataset.estadoAviso; pintarAvisos(); });
+  });
+  cargarAvisos();
+  cargarSaldosFavor();
+}
+
+async function cargarAvisos() {
+  const cont = $('#lista-avisos');
+  if (!cont) return;
+  const est = estado.avisosEstado || 'por_confirmar';
+  const { data, error } = await sb.rpc('fn_panel_avisos', { p_estado: est });
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar los pagos.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  const lista = data || [];
+  if (!lista.length) {
+    const txt = est === 'por_confirmar'
+      ? 'No hay pagos esperando confirmación.'
+      : (est === 'confirmado' ? 'Todavía no hay pagos confirmados.' : 'Todavía no hay pagos rechazados.');
+    cont.innerHTML = `<div class="empty">${txt}</div>`;
+    return;
+  }
+
+  const enlaces = {};
+  for (const a of lista) {
+    const { data: su } = await sb.storage.from('recibos').createSignedUrl(a.recibo_path, 600);
+    if (su && su.signedUrl) enlaces[a.id] = su.signedUrl;
+  }
+
+  cont.innerHTML = `<div class="tabla-scroll"><table class="tabla">
+      <thead><tr><th>Pedido</th><th>Cliente</th><th>Monto avisado</th><th>Monto del pedido</th><th>Referencia</th><th>Recibo</th><th></th></tr></thead>
+      <tbody>${lista.map(a => {
+        const difiere = Math.abs(Number(a.monto_usd_aviso) - Number(a.monto_usd_pedido)) > 0.009;
+        return `
+        <tr data-aviso="${a.id}">
+          <td data-label="Pedido">${escapar(a.pedido || '—')}<span class="cell-mail">${escapar(a.planta)}</span></td>
+          <td data-label="Cliente">${escapar(a.cliente)}</td>
+          <td data-label="Monto avisado">Bs ${fmtNum(a.monto_ves, 2)}<span class="cell-mail">$ ${fmtNum(a.monto_usd_aviso, 2)} a ${fmtNum(a.tasa, 2)}</span></td>
+          <td data-label="Monto del pedido">$ ${fmtNum(a.monto_usd_pedido, 2)}${difiere ? ' <span class="badge solo">Difiere</span>' : ''}</td>
+          <td data-label="Referencia">${escapar(a.referencia)}<span class="cell-mail">${escapar(a.fecha_pago)} · ${a.metodo === 'pago_movil' ? 'Pago móvil' : 'Transferencia'}</span></td>
+          <td data-label="Recibo">${enlaces[a.id] ? `<a href="${enlaces[a.id]}" target="_blank" rel="noopener">Ver recibo</a>` : '—'}</td>
+          <td data-label="">${est === 'por_confirmar'
+            ? `<button class="btn btn-sm" data-confirmar-aviso>Confirmar</button>
+               <button class="btn btn-outline btn-sm" data-rechazar-aviso>Rechazar</button>`
+            : (a.motivo_rechazo ? `<span class="cell-mail">${escapar(a.motivo_rechazo)}</span>` : '')}</td>
+        </tr>`; }).join('')}</tbody>
+    </table></div>`;
+
+  cont.querySelectorAll('[data-confirmar-aviso]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const id = btn.closest('tr[data-aviso]').dataset.aviso;
+      if (!confirm('¿Confirmar que el pago llegó a la cuenta?')) return;
+      btn.disabled = true; btn.textContent = 'Confirmando…';
+      const { error } = await sb.rpc('fn_panel_aviso_confirmar', { p_aviso_id: id, p_tasa: null });
+      if (error) { btn.disabled = false; btn.textContent = 'Confirmar'; aviso(traducirError(error), true); return; }
+      aviso('Pago confirmado.');
+      cargarAvisos();
+    });
+  });
+
+  cont.querySelectorAll('[data-rechazar-aviso]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const id = btn.closest('tr[data-aviso]').dataset.aviso;
+      const motivo = prompt('Motivo del rechazo (lo va a ver el cliente):');
+      if (motivo === null) return;
+      if (motivo.trim().length < 5) { aviso('El rechazo necesita un motivo.', true); return; }
+      btn.disabled = true; btn.textContent = 'Rechazando…';
+      const { error } = await sb.rpc('fn_panel_aviso_rechazar', { p_aviso_id: id, p_motivo: motivo.trim() });
+      if (error) { btn.disabled = false; btn.textContent = 'Rechazar'; aviso(traducirError(error), true); return; }
+      aviso('Pago rechazado.');
+      cargarAvisos();
+    });
+  });
+}
+
+async function cargarSaldosFavor() {
+  const cont = $('#lista-saldos');
+  if (!cont) return;
+  const { data, error } = await sb.rpc('fn_panel_saldos_favor');
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar los saldos a favor.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  const lista = (data || []).filter(s => s.estado === 'disponible');
+  cont.innerHTML = `<div class="kardex-head"><div><h2>Saldos a favor</h2>
+      <p class="ayuda">Dinero que el cliente pagó y quedó a su favor porque su pedido se anuló después de confirmado el pago.</p></div></div>
+    ${lista.length ? `<div class="tabla-scroll"><table class="tabla">
+      <thead><tr><th>Cliente</th><th>Planta</th><th>Pedido anulado</th><th>Monto</th><th>Saldo</th></tr></thead>
+      <tbody>${lista.map(s => `<tr>
+        <td data-label="Cliente">${escapar(s.cliente)}</td>
+        <td data-label="Planta">${escapar(s.planta)}</td>
+        <td data-label="Pedido">${escapar(s.pedido || '—')}</td>
+        <td data-label="Monto">$ ${fmtNum(s.monto_usd, 2)}</td>
+        <td data-label="Saldo">$ ${fmtNum(s.saldo_usd, 2)}</td>
+      </tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty">No hay saldos a favor pendientes.</div>'}`;
+}
