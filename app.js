@@ -3529,9 +3529,18 @@ async function cargarAvisos() {
   const enlaces = {};
   const sinRecibo = {};
   for (const a of lista) {
-    const { data: su, error } = await sb.storage.from('recibos').createSignedUrl(a.recibo_path, 600);
+    // Supabase firma cualquier ruta exista o no el archivo, así que primero
+    // se comprueba que el recibo esté de verdad en el bucket.
+    const ruta = String(a.recibo_path || '');
+    const corte = ruta.lastIndexOf('/');
+    const carpeta = corte >= 0 ? ruta.slice(0, corte) : '';
+    const nombre = corte >= 0 ? ruta.slice(corte + 1) : ruta;
+    const { data: listado } = await sb.storage.from('recibos').list(carpeta, { search: nombre, limit: 100 });
+    const existe = Array.isArray(listado) && listado.some(o => o.name === nombre);
+    if (!existe) { sinRecibo[a.id] = true; continue; }
+    const { data: su } = await sb.storage.from('recibos').createSignedUrl(ruta, 600);
     if (su && su.signedUrl) enlaces[a.id] = su.signedUrl;
-    else if (error) sinRecibo[a.id] = true;
+    else sinRecibo[a.id] = true;
   }
 
   cont.innerHTML = `<div class="tabla-scroll"><table class="tabla">
