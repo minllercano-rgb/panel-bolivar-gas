@@ -602,9 +602,9 @@ function pintarTarifas() {
 async function cargarTarifas() {
   const [ll, gr, ta] = await Promise.all([
     sb.from('tarifa_llenado')
-      .select('precio_usd, vigente_desde, vigente_hasta, calibre:calibre_id(codigo, kg, orden), segmento:segmento_id(codigo, nombre)'),
+      .select('precio_usd, vigente_desde, vigente_hasta, calibre:calibre_id(id, codigo, kg, orden), segmento:segmento_id(id, codigo, nombre)'),
     sb.from('tarifa_granel')
-      .select('precio_usd_litro, vigente_desde, vigente_hasta, segmento:segmento_id(codigo, nombre)'),
+      .select('precio_usd_litro, vigente_desde, vigente_hasta, segmento:segmento_id(id, codigo, nombre)'),
     sb.from('tasa_cambio').select('fecha, ves_por_usd, fuente').order('fecha', { ascending: false }).limit(1)
   ]);
 
@@ -626,7 +626,8 @@ async function cargarTarifas() {
         <td class="cell-main"><strong>${escapar(c.codigo)}</strong> <span class="cell-mail">${fmtNum(c.kg, 0)} kg</span></td>
         ${segmentos.map(s => {
           const f = buscar(c.codigo, s.codigo);
-          return `<td data-label="${escapar(s.nombre)}">${f ? '$ ' + fmtNum(f.precio_usd, 2) : '<span class="cell-mail">Sin tarifa</span>'}</td>`;
+          return `<td data-label="${escapar(s.nombre)}">${f ? '$ ' + fmtNum(f.precio_usd, 2) : '<span class="cell-mail">Sin tarifa</span>'}
+            ${f ? `<button class="btn btn-outline btn-sm" style="margin-left:6px" data-tarifa="${f.calibre.id}|${f.segmento.id}|${f.precio_usd}">Editar</button>` : ''}</td>`;
         }).join('')}
       </tr>`).join('');
 
@@ -649,7 +650,8 @@ async function cargarTarifas() {
     const filas = (gr.data || []).sort((a, b) => String(a.segmento && a.segmento.codigo).localeCompare(String(b.segmento && b.segmento.codigo)));
     const cuerpo = filas.map(f => `<tr>
         <td class="cell-main"><strong>${escapar(f.segmento ? f.segmento.nombre : '—')}</strong></td>
-        <td data-label="Precio">$ ${fmtNum(f.precio_usd_litro, 4)} <span class="cell-mail">por litro</span></td>
+        <td data-label="Precio">$ ${fmtNum(f.precio_usd_litro, 4)} <span class="cell-mail">por litro</span>
+          <button class="btn btn-outline btn-sm" style="margin-left:6px" data-tarifa-granel="${f.segmento ? f.segmento.id : ''}|${f.precio_usd_litro}">Editar</button></td>
         <td data-label="Desde">${fmtFechaCorta(f.vigente_desde)}</td>
       </tr>`).join('');
     cGranel.innerHTML = `
@@ -660,6 +662,20 @@ async function cargarTarifas() {
         <tbody>${cuerpo || '<tr><td colspan="3"><span class="cell-mail">Sin tarifas cargadas</span></td></tr>'}</tbody>
       </table></div>`;
   }
+
+  // ---- botones de edición
+  document.querySelectorAll('[data-tarifa]').forEach(b => {
+    b.addEventListener('click', () => {
+      const [cal, seg, precio] = b.getAttribute('data-tarifa').split('|');
+      cambiarTarifa(cal, seg, precio);
+    });
+  });
+  document.querySelectorAll('[data-tarifa-granel]').forEach(b => {
+    b.addEventListener('click', () => {
+      const [seg, precio] = b.getAttribute('data-tarifa-granel').split('|');
+      if (seg) cambiarTarifaGranel(seg, precio);
+    });
+  });
 
   // ---- tasa del día, como referencia
   if (!ta.error && ta.data && ta.data.length) {
@@ -673,6 +689,41 @@ async function cargarTarifas() {
 /* ------------------------------------------------------------------ clientes */
 
 const SEGMENTO_ETIQUETA = { comunal: 'Comunal', comercial: 'Comercial', industrial: 'Industrial' };
+
+async function cambiarTarifa(calibreId, segmentoId, precioActual) {
+  const p = window.prompt('Precio nuevo en USD por llenado (hoy $ ' + fmtNum(precioActual, 2) + '):');
+  if (p === null) return;
+  const precio = Number(String(p).replace(',', '.'));
+  if (!isFinite(precio) || precio <= 0) { toast('El precio tiene que ser un número mayor que cero.', 'err'); return; }
+  const desde = window.prompt('¿Desde cuándo rige? Formato AAAA-MM-DD. Hoy o una fecha futura.', hoyLocalISO());
+  if (desde === null) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(desde).trim())) { toast('La fecha va como AAAA-MM-DD.', 'err'); return; }
+
+  const { error } = await sb.rpc('fn_tarifa_cambiar', {
+    p_calibre_id: calibreId, p_segmento_id: segmentoId,
+    p_precio_usd: precio, p_desde: String(desde).trim()
+  });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Tarifa actualizada. Rige desde el ' + String(desde).trim() + '.');
+  cargarTarifas();
+}
+
+async function cambiarTarifaGranel(segmentoId, precioActual) {
+  const p = window.prompt('Precio nuevo en USD por litro a granel (hoy $ ' + fmtNum(precioActual, 2) + '):');
+  if (p === null) return;
+  const precio = Number(String(p).replace(',', '.'));
+  if (!isFinite(precio) || precio <= 0) { toast('El precio tiene que ser un número mayor que cero.', 'err'); return; }
+  const desde = window.prompt('¿Desde cuándo rige? Formato AAAA-MM-DD.', hoyLocalISO());
+  if (desde === null) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(desde).trim())) { toast('La fecha va como AAAA-MM-DD.', 'err'); return; }
+
+  const { error } = await sb.rpc('fn_tarifa_granel_cambiar', {
+    p_segmento_id: segmentoId, p_precio_usd_litro: precio, p_desde: String(desde).trim()
+  });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Tarifa a granel actualizada. Rige desde el ' + String(desde).trim() + '.');
+  cargarTarifas();
+}
 
 function pintarClientes() {
   $('#content').innerHTML = `
@@ -1038,6 +1089,17 @@ async function entregarPedido(id) {
 async function facturarPedido(id) {
   const p = (estado.pedidos || []).find(x => x.id === id);
   const etiqueta = p ? p.numero_visible : 'el pedido';
+
+  // El precio se recalcula al cobrar: si cambió desde que se cargó el pedido,
+  // se avisa y no se cobra solo.
+  const { data: cambios } = await sb.rpc('fn_pedido_precios_cambiados', { p_pedido_id: id });
+  if (Array.isArray(cambios) && cambios.length) {
+    const detalle = cambios.map(c => `${c.calibre}: $ ${fmtNum(c.antes, 2)} → $ ${fmtNum(c.ahora, 2)}`).join(', ');
+    if (!window.confirm('El precio cambió desde que se cargó ' + etiqueta + ': ' + detalle + '. ¿Cobrar al precio vigente?')) return;
+    const { error: e2 } = await sb.rpc('fn_pedido_actualizar_precios', { p_pedido_id: id });
+    if (e2) { toast(traducirError(e2), 'err'); return; }
+  }
+
   if (!window.confirm('¿Facturar ' + etiqueta + '? Se crea la venta con los precios del pedido y sale el gas del tanque.')) return;
 
   const { error } = await sb.rpc('fn_facturar_pedido', { p_pedido_id: id });
