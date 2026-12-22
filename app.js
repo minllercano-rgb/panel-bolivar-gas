@@ -2287,7 +2287,7 @@ const REPORTES = {
   },
   ventas_detalle: {
     titulo: 'Ventas detalladas',
-    detalle: 'Qué compró cada cliente, línea por línea, con su precio.',
+    detalle: 'Qué compró cada cliente, línea por línea, con su precio. No incluye ventas anuladas.',
     detalleVentas: true,
     columnas: [
       ['fecha', 'Fecha', 'fecha'], ['factura', 'Factura'], ['planta', 'Planta'], ['cliente', 'Cliente'],
@@ -2845,7 +2845,8 @@ async function cargarDetalleVentas(desde, hasta) {
   let salto = 0;
   for (;;) {
     const { data, error } = await sb.from('venta_detalle')
-      .select('linea, tipo, cantidad, litros, precio_unitario_usd, subtotal_usd, calibre_id, venta:venta_id!inner(numero_visible, fecha_negocio, cliente:cliente_id(nombre), planta:planta_id(nombre))')
+      .select('linea, tipo, cantidad, litros, precio_unitario_usd, subtotal_usd, calibre_id, venta:venta_id!inner(numero_visible, fecha_negocio, estado, cliente:cliente_id(nombre), planta:planta_id(nombre))')
+      .eq('venta.estado', 'emitida')
       .gte('venta.fecha_negocio', desde)
       .lte('venta.fecha_negocio', hasta)
       .order('venta(fecha_negocio)', { ascending: false })
