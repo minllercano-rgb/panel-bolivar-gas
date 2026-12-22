@@ -595,7 +595,8 @@ function pintarTarifas() {
     ${avisoSinPerfil()}
     <div class="card" id="tarifas-llenado"><div class="skel">Cargando tarifas…</div></div>
     <div class="card" id="tarifas-granel" style="margin-top:18px"><div class="skel">Cargando tarifas…</div></div>
-    <p class="hint" id="tarifa-tasa" style="margin-top:14px"></p>`;
+    <p class="hint" id="tarifa-tasa" style="margin-top:14px"></p>
+    <div class="card" id="tarifas-historial" style="margin-top:18px"><div class="skel">Cargando historial de cambios…</div></div>`;
   cargarTarifas();
 }
 
@@ -683,6 +684,35 @@ async function cargarTarifas() {
     $('#tarifa-tasa').textContent =
       `Tasa con la que se calculan los bolívares: ${fmtNum(t.ves_por_usd, 4)} Bs por dólar (${fmtFechaCorta(t.fecha)}, ${t.fuente}).`;
   }
+
+  cargarHistorialTarifas();
+}
+
+/* Quién cambió qué precio, de cuánto a cuánto y desde cuándo rige. */
+async function cargarHistorialTarifas() {
+  const cont = $('#tarifas-historial');
+  if (!cont) return;
+  const { data, error } = await sb.rpc('fn_tarifas_historial', { p_limite: 40 });
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudo cargar el historial de cambios.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  const filas = data || [];
+  const cuerpo = filas.map(f => `<tr>
+      <td data-label="Cuándo">${fmtFecha(f.cambiado_en)}</td>
+      <td data-label="Qué">${f.tipo === 'granel' ? 'Granel' : 'Llenado'} · ${escapar(f.detalle)}</td>
+      <td data-label="Precio">${f.precio_anterior === null ? '—' : '$ ' + fmtNum(f.precio_anterior, 4)} → <strong>$ ${fmtNum(f.precio_nuevo, 4)}</strong></td>
+      <td data-label="Rige desde">${fmtFechaCorta(f.desde)}</td>
+      <td data-label="Quién">${escapar(f.usuario)}</td>
+    </tr>`).join('');
+  cont.innerHTML = `
+    <div class="kardex-head"><div><h2>Historial de cambios</h2>
+      <p>Quién cambió cada precio, de cuánto a cuánto y desde qué fecha rige. Las ventas ya hechas no cambian.</p></div></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Cuándo</th><th>Qué</th><th>Precio</th><th>Rige desde</th><th>Quién</th></tr></thead>
+      <tbody>${cuerpo || '<tr><td colspan="5"><span class="cell-mail">Todavía no hay cambios registrados</span></td></tr>'}</tbody>
+    </table></div>
+    <p class="hint" style="padding:12px 16px 16px">Los últimos ${filas.length} cambios, del más nuevo al más viejo.</p>`;
 }
 
 
