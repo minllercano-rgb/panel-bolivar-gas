@@ -3527,9 +3527,11 @@ async function cargarAvisos() {
   }
 
   const enlaces = {};
+  const sinRecibo = {};
   for (const a of lista) {
-    const { data: su } = await sb.storage.from('recibos').createSignedUrl(a.recibo_path, 600);
+    const { data: su, error } = await sb.storage.from('recibos').createSignedUrl(a.recibo_path, 600);
     if (su && su.signedUrl) enlaces[a.id] = su.signedUrl;
+    else if (error) sinRecibo[a.id] = true;
   }
 
   cont.innerHTML = `<div class="tabla-scroll"><table class="tabla">
@@ -3543,7 +3545,7 @@ async function cargarAvisos() {
           <td data-label="Monto avisado">Bs ${fmtNum(a.monto_ves, 2)}<span class="cell-mail">$ ${fmtNum(a.monto_usd_aviso, 2)} a ${fmtNum(a.tasa, 2)}</span></td>
           <td data-label="Monto del pedido">$ ${fmtNum(a.monto_usd_pedido, 2)}${difiere ? ' <span class="badge solo">Difiere</span>' : ''}</td>
           <td data-label="Referencia">${escapar(a.referencia)}<span class="cell-mail">${fechaCorta(a.fecha_pago)} · ${a.metodo === 'pago_movil' ? 'Pago móvil' : 'Transferencia'}</span></td>
-          <td data-label="Recibo">${enlaces[a.id] ? `<a href="${enlaces[a.id]}" target="_blank" rel="noopener">Ver recibo</a>` : '—'}</td>
+          <td data-label="Recibo">${enlaces[a.id] ? `<a href="${enlaces[a.id]}" target="_blank" rel="noopener">Ver recibo</a>` : (sinRecibo[a.id] ? '<span class="cell-mail">Recibo no disponible</span>' : '—')}</td>
           <td data-label="">${est === 'por_confirmar'
             ? `<button class="btn btn-sm" data-confirmar-aviso>Confirmar</button>
                <button class="btn btn-outline btn-sm" data-rechazar-aviso>Rechazar</button>`
