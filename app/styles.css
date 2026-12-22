@@ -219,3 +219,9 @@ input:focus,select:focus{outline:2px solid var(--brand-soft);border-color:var(--
 .mapa-lienzo{height:180px;border-radius:12px;overflow:hidden;background:var(--brand-soft);border:1px solid var(--border)}
 #punto-card .mapa-lienzo{height:150px}
 #punto-card .ayuda{margin:0}
+
+/* pago con recibo */
+.cuenta-cobro{display:grid;gap:.35rem;margin:.6rem 0;padding:.75rem;border:1px solid #d7e3d9;border-radius:.6rem;background:#f6faf7}
+.cuenta-cobro strong{display:block;font-size:1rem;letter-spacing:.02em}
+.aviso-caja{margin:.5rem 0;padding:.6rem;border-radius:.5rem;background:#fff6e5;border:1px solid #f0d9a8;font-size:.92rem}
+.pago{display:grid;gap:.4rem;margin-top:.6rem;padding-top:.6rem;border-top:1px dashed #dbe5dd}

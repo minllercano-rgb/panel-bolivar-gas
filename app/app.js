@@ -498,7 +498,8 @@ async function cargarPedidos() {
   }
   $('#pd-lista').innerHTML = lista.map(p => {
     const [txt, clase] = ETIQUETA[p.estado] || [p.estado, ''];
-    return `<div class="item">
+    const puedePagar = p.estado !== 'anulado';
+    return `<div class="item" data-pedido="${p.pedido_id}">
       <div class="item-fila">
         <span class="num">${p.numero_visible}</span>
         <span class="pastilla ${clase}">${txt}</span>
@@ -508,8 +509,123 @@ async function cargarPedidos() {
         <span class="monto">${plata(p.monto_usd)} USD</span>
       </div>
       <span class="fecha">${fecha(p.fecha)}</span>
+      ${puedePagar ? `<button class="mini" data-pagar="${p.pedido_id}">Pagar por transferencia o pago móvil</button>
+      <div class="pago" id="pago-${p.pedido_id}" hidden></div>` : ''}
     </div>`;
   }).join('');
+
+  document.querySelectorAll('[data-pagar]').forEach(b => {
+    b.addEventListener('click', () => abrirPago(b.dataset.pagar));
+  });
+}
+
+
+/* ------------------------------------------------- pago con recibo (2.5) */
+
+async function abrirPago(pedidoId) {
+  const caja = document.getElementById('pago-' + pedidoId);
+  if (!caja) return;
+  if (!caja.hidden) { caja.hidden = true; return; }
+  caja.hidden = false;
+  caja.innerHTML = '<p class="ayuda">Cargando la cuenta…</p>';
+
+  const { data, error } = await sb.rpc('fn_app_pedido_pago', { p_pedido_id: pedidoId });
+  if (error || !data) {
+    caja.innerHTML = `<p class="vacio">No se pudo cargar el pago.<br><small>${errorDe(error)}</small></p>`;
+    return;
+  }
+
+  if (data.aviso && data.aviso.estado === 'por_confirmar') {
+    caja.innerHTML = `<p class="aviso-caja">Tu pago está por confirmar. La planta lo revisa y te avisa.</p>`;
+    return;
+  }
+  if (data.aviso && data.aviso.estado === 'rechazado') {
+    caja.innerHTML = `<p class="aviso-caja">La planta rechazó el pago: ${data.aviso.motivo_rechazo || 'sin motivo'}. Puedes subir otro recibo.</p>`;
+  }
+  if (!data.tiene_planta) {
+    caja.innerHTML = '<p class="vacio">Todavía no tienes planta asignada.<br><small>Espera la aprobación de tu cuenta y vuelve a intentar.</small></p>';
+    return;
+  }
+  if (!data.cuenta) {
+    caja.innerHTML = '<p class="vacio">Tu planta todavía no tiene cuenta publicada.<br><small>Espera la aprobación y vuelve a intentar.</small></p>';
+    return;
+  }
+
+  const c = data.cuenta;
+  caja.innerHTML = `
+    <div class="cuenta-cobro">
+      <div><span class="detalle">Banco</span><strong>${c.banco} (${c.banco_codigo})</strong></div>
+      <div><span class="detalle">Cuenta</span><strong>${c.numero_cuenta}</strong></div>
+      <div><span class="detalle">Titular</span><strong>${c.titular}</strong></div>
+      <div><span class="detalle">A nombre de</span><strong>${c.planta}</strong></div>
+    </div>
+    <p class="ayuda">Transfiere ${plata(data.monto_ves)} Bs, que son ${plata(data.monto_usd)} USD a la tasa de hoy (${plata(data.tasa)}). Después sube el comprobante.</p>
+    <label for="pg-metodo-${pedidoId}">¿Cómo pagaste?</label>
+    <select id="pg-metodo-${pedidoId}">
+      <option value="transferencia">Transferencia</option>
+      <option value="pago_movil">Pago móvil</option>
+    </select>
+    <label for="pg-monto-${pedidoId}">Monto en bolívares</label>
+    <input id="pg-monto-${pedidoId}" type="number" inputmode="decimal" step="0.01" value="${data.monto_ves}">
+    <label for="pg-ref-${pedidoId}">Número de referencia</label>
+    <input id="pg-ref-${pedidoId}" type="text" inputmode="numeric" placeholder="Últimos dígitos del comprobante">
+    <label for="pg-fecha-${pedidoId}">Fecha del pago</label>
+    <input id="pg-fecha-${pedidoId}" type="date" value="${new Date().toISOString().slice(0,10)}">
+    <label for="pg-file-${pedidoId}">Foto o PDF del recibo</label>
+    <input id="pg-file-${pedidoId}" type="file" accept="image/jpeg,image/png,image/webp,application/pdf">
+    <p class="ayuda">Hasta 5 MB. Solo lo ve la planta y tú.</p>
+    <p class="error" id="pg-error-${pedidoId}" hidden></p>
+    <button class="principal" id="pg-enviar-${pedidoId}">Enviar pago</button>`;
+
+  document.getElementById('pg-enviar-' + pedidoId).onclick = () => enviarPago(pedidoId, data);
+}
+
+async function enviarPago(pedidoId, data) {
+  const err = document.getElementById('pg-error-' + pedidoId);
+  const btn = document.getElementById('pg-enviar-' + pedidoId);
+  const metodo = document.getElementById('pg-metodo-' + pedidoId).value;
+  const monto = Number(document.getElementById('pg-monto-' + pedidoId).value || 0);
+  const referencia = document.getElementById('pg-ref-' + pedidoId).value.trim();
+  const fecha = document.getElementById('pg-fecha-' + pedidoId).value;
+  const archivo = document.getElementById('pg-file-' + pedidoId).files[0];
+  const falla = (t) => { err.textContent = t; err.hidden = false; };
+
+  err.hidden = true;
+  if (!monto || monto <= 0) return falla('Escribe el monto que pagaste.');
+  if (referencia.length < 4) return falla('Falta el número de referencia.');
+  if (!archivo) return falla('Sube la foto o el PDF del recibo.');
+  if (archivo.size > 5 * 1024 * 1024) return falla('El recibo no puede pasar de 5 MB.');
+  const tipos = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+  if (!tipos.includes(archivo.type)) return falla('El recibo tiene que ser imagen o PDF.');
+
+  btn.disabled = true; btn.textContent = 'Enviando…';
+  try {
+    const { data: cid, error: e1 } = await sb.rpc('fn_mi_cliente_id');
+    if (e1 || !cid) throw new Error('No se pudo identificar tu cuenta.');
+
+    const ext = (archivo.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const ruta = `${cid}/${pedidoId}/${Date.now()}.${ext}`;
+    const { error: e2 } = await sb.storage.from('recibos').upload(ruta, archivo, { upsert: false, contentType: archivo.type });
+    if (e2) throw new Error('No se pudo subir el recibo.');
+
+    const { error: e3 } = await sb.rpc('fn_app_aviso_pago', {
+      p_pedido_id: pedidoId,
+      p_metodo: metodo,
+      p_monto_ves: monto,
+      p_referencia: referencia,
+      p_fecha_pago: fecha || null,
+      p_recibo_path: ruta,
+      p_recibo_mime: archivo.type
+    });
+    if (e3) throw e3;
+
+    aviso('Pago enviado. La planta lo va a revisar.');
+    cargarPedidos();
+  } catch (e) {
+    falla(e && e.message ? e.message : 'No se pudo enviar el pago.');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Enviar pago';
+  }
 }
 
 async function cargarSaldo() {
