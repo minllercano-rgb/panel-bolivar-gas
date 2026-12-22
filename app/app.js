@@ -204,7 +204,7 @@ $('#form-registro').onsubmit = async (e) => {
     }
 
     const { error } = await sb.auth.signInWithPassword({ email: correoDe(documento), password: clave });
-    if (!error && CONFIG.mapsKey && mapaRegistro) {
+    if (!error && CONFIG.mapsKey && mapaRegistro && puntoConfirmado) {
       // El punto es opcional: si falla, la cuenta sigue con la dirección escrita.
       const q = mapaRegistro.punto();
       await sb.rpc('fn_app_guardar_punto', { p_lat: q.lat, p_lng: q.lng });
@@ -245,7 +245,7 @@ function cargarMapas() {
 }
 
 // Mapa con un punto que el cliente puede mover.
-async function mapaConPunto(lienzo, inicial, movible = true) {
+async function mapaConPunto(lienzo, inicial, movible = true, alMover = null) {
   const maps = await cargarMapas();
   const mapa = new maps.Map(lienzo, {
     center: inicial || MAPA_CENTRO,
@@ -258,7 +258,8 @@ async function mapaConPunto(lienzo, inicial, movible = true) {
   });
   if (movible) {
     // Tocar el mapa también mueve el punto: arrastrar en el teléfono es incómodo.
-    mapa.addListener('click', (ev) => marcador.setPosition(ev.latLng));
+    mapa.addListener('click', (ev) => { marcador.setPosition(ev.latLng); if (alMover) alMover(); });
+    marcador.addListener('dragend', () => { if (alMover) alMover(); });
   }
   return {
     mapa,
@@ -276,7 +277,9 @@ async function mapaConPunto(lienzo, inicial, movible = true) {
 
 /* --- punto en el registro --- */
 let mapaRegistro = null;
-let puntoRegistro = null;
+// El punto solo cuenta si el cliente dio su ubicación o movió el pin. Sin eso,
+// la ficha queda sin punto y el administrador elige la planta.
+let puntoConfirmado = false;
 
 async function prepararMapaRegistro() {
   const caja = $('#re-mapa');
@@ -284,7 +287,9 @@ async function prepararMapaRegistro() {
   caja.hidden = false;
   if (mapaRegistro) return;
   try {
-    mapaRegistro = await mapaConPunto($('#re-mapa-lienzo'), await ubicacionDelCliente());
+    const ubicacion = await ubicacionDelCliente();
+    mapaRegistro = await mapaConPunto($('#re-mapa-lienzo'), ubicacion, true, () => { puntoConfirmado = true; });
+    puntoConfirmado = !!ubicacion;
   } catch (e) {
     caja.hidden = true;
   }
