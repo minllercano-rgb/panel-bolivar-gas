@@ -1455,6 +1455,9 @@ const LEYENDA_MONEDA =
 function montoBs(usd, tasa) {
   return 'Bs. ' + fmtNum(Number(usd || 0) * Number(tasa || 0), 2);
 }
+function bsNum(usd, tasa) {
+  return fmtNum(Number(usd || 0) * Number(tasa || 0), 2);
+}
 function montoUsd(usd) {
   return 'USD ' + fmtNum(Number(usd || 0), 2);
 }
@@ -1553,9 +1556,9 @@ async function abrirComprobante(ventaId) {
             <td class="num">${montoUsd(f.baseUsd)}</td>
             <td class="num">${montoUsd(f.ivaUsd)}</td>
             <td class="num">${montoUsd(f.totalUsd)}</td>
-            <td class="num">${montoBs(f.baseUsd, tasa)}</td>
-            <td class="num">${montoBs(f.ivaUsd, tasa)}</td>
-            <td class="num">${montoBs(f.totalUsd, tasa)}</td>
+            <td class="num">${bsNum(f.baseUsd, tasa)}</td>
+            <td class="num">${bsNum(f.ivaUsd, tasa)}</td>
+            <td class="num">${bsNum(f.totalUsd, tasa)}</td>
           </tr>`).join('')}
         </tbody>
         <tfoot>
