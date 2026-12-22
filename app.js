@@ -1722,7 +1722,7 @@ function pintarTablaFiscal() {
     const puedeReintentar = d.estado === 'rechazado' || d.estado === 'contingencia';
     const puedeNota = d.tipo === 'factura' && d.estado === 'enviado';
     const pdf = d.archivo_pdf
-      ? `<button class="btn btn-outline btn-sm" data-pdf="${escapar(d.archivo_pdf)}">PDF</button>`
+      ? `<button class="btn btn-outline btn-sm" data-pdf="${escapar(d.id)}">PDF</button>`
       : '';
     const reintentar = puedeReintentar
       ? `<button class="btn btn-outline btn-sm" data-reintentar="${d.id}">Reintentar</button>` : '';
@@ -1762,7 +1762,17 @@ function pintarTablaFiscal() {
     <p class="hint" style="padding:12px 16px 16px">${lista.length} de ${todos.length} documentos.</p>`;
 
   cont.querySelectorAll('[data-pdf]').forEach(btn => {
-    btn.addEventListener('click', () => window.open(btn.getAttribute('data-pdf'), '_blank', 'noopener'));
+    // El PDF y el XML quedan guardados en la base (base64). Se arma el archivo y se abre.
+    btn.addEventListener('click', async () => {
+      const { data, error } = await sb.from('documento_fiscal')
+        .select('archivo_pdf').eq('id', btn.getAttribute('data-pdf')).maybeSingle();
+      if (error || !data || !data.archivo_pdf) { toast('No se pudo abrir el PDF guardado.', 'err'); return; }
+      const bin = atob(data.archivo_pdf);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      window.open(url, '_blank', 'noopener');
+    });
   });
   cont.querySelectorAll('[data-reintentar]').forEach(btn => {
     btn.addEventListener('click', () => reintentarFiscal(btn.getAttribute('data-reintentar')));
