@@ -80,7 +80,7 @@ begin
             if v_fact is not null and v_notas >= v_fact - 0.005 then
               -- Se opera como el usuario que encoló la nota, para que los candados de planta se cumplan.
               perform set_config('request.jwt.claims',
-                json_build_object('sub', coalesce(v_doc.creado_por, v_venta.registrada_por)::text, 'role', 'authenticated')::text, true);
+                json_build_object('sub', coalesce(v_doc.creado_por, (select registrada_por from public.venta where id = v_doc.venta_id))::text, 'role', 'authenticated')::text, true);
               for v_pago in select id from public.pago where venta_id = v_doc.venta_id and estado = 'activo' loop
                 perform public.fn_anular_pago(v_pago.id, 'Anulación por nota de crédito total');
               end loop;

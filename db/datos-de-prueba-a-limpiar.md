@@ -1,26 +1,39 @@
-# Datos de prueba a limpiar antes de entregar
+# Datos de prueba — estado al 22/12/2026, 17:00 (hora de Caracas)
 
-Rehecho el 22/12/2026 a las 13:40 (hora de Caracas). El listado anterior se perdió con la caja del agente que lo escribió; esto es lo que sé de esta sesión más lo que quedó anotado en el todo.
+La base quedó **en blanco** dos veces hoy: la primera a las 16:12 y la segunda a las 16:57, después de las pruebas de la cola fiscal. No hay datos transaccionales que limpiar.
 
-## De esta sesión (22/12, tarde)
+## Respaldos (no borrar)
 
-- **Usuario de prueba PRUEBA Usuario Planta Caicara** (prueba.planta@bolivargas.app, rol usuario de planta, Planta Caicara), creado para probar el aislamiento por planta y la desactivación. Se borra antes de entregar (perfil, rol y cuenta de acceso).
+- `/downloads/bolivar-gas-respaldo-2026-12-22.json` — 5.696.533 bytes, 10.656 filas, antes del primer blanqueo.
+- `/downloads/bolivar-gas-respaldo-2026-12-22-1700.json` — 713.563 bytes, 172 filas, antes del segundo blanqueo.
 
-- **Cliente PRUEBA COBRO ANTES DE FACTURAR 22/12/2026** (código PR-CLI-T1, comercial, a crédito, límite 5.000, Planta Unare), creado para probar el aviso de pago antes de facturar.
-- **Pedido y venta de esa prueba:** venta UNARE-2026-004826 (15,00 USD, 18 kg), su cuenta por cobrar quedó pagada y su pago por transferencia de 14.211,04 Bs (referencia PRUEBA-ANTES-FACTURAR). El aviso de pago quedó confirmado y ligado a ese pago.
-- **Venta UNARE-2026-004823** (24,00 USD, 22/12): es de un pedido de prueba y sigue sin cierre del día.
+## Lo que queda cargado (a propósito)
 
-- **Pedido PED-ANGOSTURA-2026-004890** (Bodega La Sabana 01, Planta Angostura, contado, 6,00 USD, pendiente), creado desde la pantalla de Pedidos para probar el alta.
-- **Pedido PED-UNARE-2026-004889** (id por confirmar en la base), 100 L de granel comunal, estado `en_despacho`, observaciones "PRUEBA GRANEL 22/12/2026 - prueba del aviso de precio al cobrar". Se creó para probar el aviso de precio del granel.
-- **Venta UNARE-2026-004825** (31,00 USD) y su pago en efectivo (29.369,49 Bs), del pedido PED-UNARE-2026-004884, que quedó facturado por la prueba de `fn_cobrar_pedido` (función que ya no existe). Hay que anular la venta o dejar constancia.
-- **Historial de tarifas (tabla tarifa_cambio):** tres movimientos de prueba del 22/12, todos firmados por Master: 18 kg comercial 15,00→15,50, 10 kg comercial 6,50→8,00 y 18 kg comercial 15,50→15,00. Antes de entregar hay que dejar la tabla vacía (o sólo con cambios reales).
-- **Filas de tarifa extra del 22/12:** 10 kg comercial y 18 kg comercial tienen una fila que empieza el 22/12 con el mismo precio que ya tenían (8,00 y 15,00), con la anterior cerrada el 21/12. No cambian ningún precio; son residuo de las pruebas. Se pueden dejar o consolidar en una sola fila desde el 01/01/2026.
-- **Secuencia `seq_pedido_numero`:** estaba en 4.874 mientras el último pedido era el 4.888, así que cualquier pedido nuevo fallaba con clave duplicada. Se corrigió con `setval` a 4.888 (22/12 13:39). No es dato de prueba, es un arreglo; queda anotado para que no se pierda.
+Empresa con RIF G-20016161-2 y domicilio fiscal; 4 plantas; tarifas de llenado (10) y granel (4); 15 tasas BCV; 5 usuarios (Master, administrador general, Reynier Lunar y dos cuentas llamadas "usuario de ejemplo"); 6 roles; 4 choferes; 3 prestadores; 8 cuentas de cobro; 7 parámetros; leyenda fiscal con sus dos tramos; configuración fiscal. Contador fiscal en 14 (no se toca: los números de control los lleva la imprenta).
 
-## De antes (según el todo del proyecto)
+## Pendiente de decisión del usuario
 
-- 17 clientes marcados PRUEBA (código PR-CLI-xx).
-- 17 pedidos con "PRUEBA 22/12/2026" en las observaciones.
-- 1 ruta del 22/12.
-- 4 documentos fiscales de prueba (marcados en el campo respuesta).
-- Los IDs exactos estaban en el listado que se perdió; hay que volver a sacarlos con una consulta por las marcas PRUEBA / PR-CLI.
+- Las dos cuentas "usuario de ejemplo" (motomania.ca@gmail.com, usuario de planta de Unare; suscripciones015@gmail.com, administrador por planta de Unare). No se borraron porque los correos parecen reales.
+- La cuenta de acceso del chofer de prueba (d123456789@choferes.bolivargas.app); la fila del chofer quedó porque mañana hace falta para despachar.
+
+## Números de control consumidos en el proveedor (no se pueden devolver)
+
+Ambiente demo de The Factory HKA:
+
+| Documento | Control | Qué fue |
+|---|---|---|
+| 00000009 | 00-00000004 | Factura sin IVA (defecto corregido). Basura. |
+| 00000010 | 00-00000005 | Factura con IVA correcta. |
+| 00000011 | 00-00000006 | Nota de crédito por el total de la 10. |
+| 00000012 | — | Factura con IVA correcta. |
+| 00000013 | — | Nota de crédito parcial de 5,00 USD. |
+| 00000014 | — | Nota de crédito por el saldo de 18,00 USD (anuló la venta y devolvió el gas). |
+
+Los números de control del 12 en adelante no se anotaron uno por uno.
+
+## Pruebas hechas y su resultado
+
+- Ciclo completo por el panel: cliente, pedido, despacho, entrega, facturación. El documento fiscal entra a la cola solo al facturar.
+- El worker emitió factura y notas de crédito por la cola, con número y número de control reales del demo, y guardó el PDF y el XML en la base.
+- Nota parcial: la venta sigue viva y el gas no se mueve. Nota por el total: la venta queda anulada y el tanque vuelve exacto al nivel anterior (9.834,310 L).
+- Queda por revalidar que la anulación automática desde el worker funcione sola: la lógica se probó llamando a las mismas funciones, y el error que tuvo ya está corregido.
