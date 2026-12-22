@@ -1511,8 +1511,9 @@ async function abrirComprobante(ventaId) {
 
   const filaTot = (etiqueta, usd, clase) => `
     <tr class="${clase || ''}">
-      <td>${etiqueta}</td>
+      <td colspan="4">${etiqueta}</td>
       <td class="num">${montoUsd(usd)}</td>
+      <td colspan="2"></td>
       <td class="num">${montoBs(usd, tasa)}</td>
     </tr>`;
 
@@ -1522,9 +1523,9 @@ async function abrirComprobante(ventaId) {
       <div class="comp-head">
         <div>
           <div class="comp-emisor">${escapar(empresa.nombre || 'Bolívar Gas')}</div>
-          <div class="comp-linea">RIF: ${escapar(empresa.rif || '—')}</div>
-          <div class="comp-linea">${escapar(empresa.direccion || (v.planta ? v.planta.direccion : '') || '—')}</div>
-          <div class="comp-linea">Tel: ${escapar(empresa.telefono || (v.planta ? v.planta.telefono : '') || '—')}</div>
+          <div class="comp-linea">RIF: ${escapar(empresa.rif || 'no configurado')}</div>
+          <div class="comp-linea">${escapar(v.planta ? v.planta.nombre : '')}${v.planta && v.planta.direccion ? ' · ' + escapar(v.planta.direccion) : ''}</div>
+          <div class="comp-linea">Tel: ${escapar(empresa.telefono || (v.planta ? v.planta.telefono : '') || 'no configurado')}</div>
         </div>
         <div class="comp-nums">
           <div><strong>N° de Documento:</strong> ${escapar(fiscal && fiscal.numero_documento ? fiscal.numero_documento : (v.numero_visible || '—'))}</div>
