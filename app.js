@@ -3662,9 +3662,17 @@ async function guardarUsuario() {
 
     const nuevoId = fn.id;
 
-    // El servidor ya creó la cuenta y el alta en la base en un solo acto:
-    // si el alta falla, borra la cuenta y no queda nada a medias.
-    if (fn && fn.error) throw new Error(fn.error);
+    // El alta en la base va por la función de la base: crea perfil y rol en un solo acto.
+    // (Cuando se despliegue la versión nueva de la función de servidor, el alta la hace
+    //  ella y borra la cuenta si falla; entonces este paso se saca.)
+    const { error: e2 } = await sb.rpc('fn_usuario_crear', {
+      p_auth_id: nuevoId,
+      p_nombre: nombre,
+      p_correo: correo,
+      p_rol_codigo: codigoRol,
+      p_planta_id: plantaId
+    });
+    if (e2) throw new Error('La cuenta de acceso se creó, pero no se pudo registrar en el sistema: ' + traducirError(e2));
 
     $('#dlg-usuario').close();
     toast(`Usuario creado: ${correo}`);
