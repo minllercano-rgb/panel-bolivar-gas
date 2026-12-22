@@ -345,7 +345,10 @@ async function prepararPuntoPedido(pagina) {
   if (!CONFIG.mapsKey) { card.hidden = true; return; }
   card.hidden = false;
   const ficha = estado.ficha || {};
-  const inicial = puntoPedido
+  // Manda dónde está el cliente ahora. El punto guardado es solo una sugerencia
+  // para cuando no hay permiso de ubicación.
+  const aqui = await ubicacionDelCliente();
+  const inicial = puntoPedido || aqui
     || (ficha.latitud != null && ficha.longitud != null
         ? { lat: Number(ficha.latitud), lng: Number(ficha.longitud) } : null);
   $('#punto-dir').textContent = ficha.direccion || 'Sin dirección en la ficha.';
