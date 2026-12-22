@@ -352,7 +352,7 @@ td.cell-actions{white-space:nowrap}
 .comp-linea{color:#444}
 .comp-nums{text-align:right;color:#333;line-height:1.5}
 .comp-receptor{border:1px solid #d8d8d8;border-radius:6px;padding:8px 10px;margin-bottom:12px;line-height:1.6}
-.comp-tabla{width:100%;border-collapse:collapse;margin-bottom:10px}
+.comp-tabla{width:100%;border-collapse:collapse;margin-bottom:10px;table-layout:auto}
 .comp-tabla th{background:#1f6f4a;color:#fff;font-size:11px;text-transform:uppercase;padding:6px;text-align:left}
 .comp-tabla td{padding:6px;border-bottom:1px solid #ececec}
 .comp-tabla .num{text-align:right;white-space:nowrap;padding-left:8px;padding-right:6px}
