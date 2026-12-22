@@ -520,6 +520,12 @@ async function cargarPedidos() {
 }
 
 
+/* La fecha del día en hora de Caracas, no en UTC. */
+function hoyLocal() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
 /* ------------------------------------------------- pago con recibo (2.5) */
 
 async function abrirPago(pedidoId) {
@@ -570,7 +576,7 @@ async function abrirPago(pedidoId) {
     <label for="pg-ref-${pedidoId}">Número de referencia</label>
     <input id="pg-ref-${pedidoId}" type="text" inputmode="numeric" placeholder="Últimos dígitos del comprobante">
     <label for="pg-fecha-${pedidoId}">Fecha del pago</label>
-    <input id="pg-fecha-${pedidoId}" type="date" value="${new Date().toISOString().slice(0,10)}">
+    <input id="pg-fecha-${pedidoId}" type="date" value="${hoyLocal()}">
     <label for="pg-file-${pedidoId}">Foto o PDF del recibo</label>
     <input id="pg-file-${pedidoId}" type="file" accept="image/jpeg,image/png,image/webp,application/pdf">
     <p class="ayuda">Hasta 5 MB. Solo lo ve la planta y tú.</p>

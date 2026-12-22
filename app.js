@@ -3432,6 +3432,13 @@ async function cargarCuentasCobro() {
   });
 }
 
+/* La fecha del comprobante se muestra como se escribe aquí: dd/mm/aaaa. */
+function fechaCorta(iso) {
+  if (!iso) return '—';
+  const [y, m, d] = String(iso).slice(0, 10).split('-');
+  return d + '/' + m + '/' + y;
+}
+
 /* ----------------------------------------------- pagos por confirmar (2.5)
    El cliente avisa que pagó con su recibo; la planta confirma o rechaza. */
 
@@ -3493,7 +3500,7 @@ async function cargarAvisos() {
           <td data-label="Cliente">${escapar(a.cliente)}</td>
           <td data-label="Monto avisado">Bs ${fmtNum(a.monto_ves, 2)}<span class="cell-mail">$ ${fmtNum(a.monto_usd_aviso, 2)} a ${fmtNum(a.tasa, 2)}</span></td>
           <td data-label="Monto del pedido">$ ${fmtNum(a.monto_usd_pedido, 2)}${difiere ? ' <span class="badge solo">Difiere</span>' : ''}</td>
-          <td data-label="Referencia">${escapar(a.referencia)}<span class="cell-mail">${escapar(a.fecha_pago)} · ${a.metodo === 'pago_movil' ? 'Pago móvil' : 'Transferencia'}</span></td>
+          <td data-label="Referencia">${escapar(a.referencia)}<span class="cell-mail">${fechaCorta(a.fecha_pago)} · ${a.metodo === 'pago_movil' ? 'Pago móvil' : 'Transferencia'}</span></td>
           <td data-label="Recibo">${enlaces[a.id] ? `<a href="${enlaces[a.id]}" target="_blank" rel="noopener">Ver recibo</a>` : '—'}</td>
           <td data-label="">${est === 'por_confirmar'
             ? `<button class="btn btn-sm" data-confirmar-aviso>Confirmar</button>
