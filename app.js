@@ -3647,7 +3647,7 @@ async function guardarUsuario() {
   try {
     // 1) la cuenta de acceso se crea en el servidor, nunca con la llave del navegador
     const { data: fn, error: errFn } = await sb.functions.invoke(CONFIG.funcionCrearUsuario, {
-      body: { email: correo, password: clave }
+      body: { email: correo, password: clave, nombre, rol: codigoRol, planta_id: plantaId }
     });
 
     if (errFn) {
@@ -3662,15 +3662,9 @@ async function guardarUsuario() {
 
     const nuevoId = fn.id;
 
-    // 2) perfil y rol en un solo acto: si algo falla no queda nada a medias
-    const { error: e2 } = await sb.rpc('fn_usuario_crear', {
-      p_auth_id: nuevoId,
-      p_nombre: nombre,
-      p_correo: correo,
-      p_rol_codigo: codigoRol,
-      p_planta_id: plantaId
-    });
-    if (e2) throw new Error('La cuenta de acceso se creó, pero no se pudo registrar en el sistema: ' + traducirError(e2));
+    // El servidor ya creó la cuenta y el alta en la base en un solo acto:
+    // si el alta falla, borra la cuenta y no queda nada a medias.
+    if (fn && fn.error) throw new Error(fn.error);
 
     $('#dlg-usuario').close();
     toast(`Usuario creado: ${correo}`);

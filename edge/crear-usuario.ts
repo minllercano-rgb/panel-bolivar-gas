@@ -1,6 +1,8 @@
 // Bolívar Gas · alta de usuarios del sistema
-// Crea la cuenta en auth.users con la service_role (que solo vive aquí, en el servidor)
-// y solo si quien llama es administrador_general en public.usuario_rol.
+// Crea la cuenta de acceso con la service_role (que solo vive aquí, en el servidor) y
+// hace el alta en la base con la sesión de quien llama, para que valgan las mismas
+// reglas que en el panel (fn_usuario_crear verifica rol, rango y planta).
+// Si el alta en la base falla, borra la cuenta de acceso: no quedan cuentas huérfanas.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
@@ -21,7 +23,8 @@ Deno.serve(async (req) => {
 
   const url = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!url || !serviceKey) return responder({ error: "Falta configuración del servidor" }, 500);
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!url || !serviceKey || !anonKey) return responder({ error: "Falta configuración del servidor" }, 500);
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
 
@@ -32,21 +35,13 @@ Deno.serve(async (req) => {
   const { data: usuarioAuth, error: errorAuth } = await admin.auth.getUser(token);
   if (errorAuth || !usuarioAuth?.user) return responder({ error: "Sesión inválida o vencida" }, 401);
 
-  const { data: filas, error: errorRol } = await admin
-    .from("usuario_rol")
-    .select("rol:rol_id(codigo)")
-    .eq("usuario_id", usuarioAuth.user.id);
+  // El cliente con la sesión de quien llama: así valen RLS y las funciones de la base.
+  const comoUsuario = createClient(url, anonKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false },
+  });
 
-  if (errorRol) return responder({ error: "No se pudo verificar el rol" }, 500);
-
-  const esAdminGeneral = (filas ?? []).some(
-    (f: { rol: { codigo: string } | null }) => f.rol?.codigo === "administrador_general",
-  );
-  if (!esAdminGeneral) {
-    return responder({ error: "Solo el administrador general puede crear usuarios" }, 403);
-  }
-
-  let cuerpo: { email?: string; password?: string };
+  let cuerpo: { email?: string; password?: string; nombre?: string; rol?: string; planta_id?: string | null };
   try {
     cuerpo = await req.json();
   } catch {
@@ -55,9 +50,19 @@ Deno.serve(async (req) => {
 
   const email = String(cuerpo?.email ?? "").trim().toLowerCase();
   const password = String(cuerpo?.password ?? "");
+  const nombre = String(cuerpo?.nombre ?? "").trim();
+  const rol = String(cuerpo?.rol ?? "").trim();
+  const plantaId = cuerpo?.planta_id ? String(cuerpo.planta_id) : null;
 
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return responder({ error: "Correo inválido" }, 400);
   if (password.length < 6) return responder({ error: "La clave necesita al menos 6 caracteres" }, 400);
+  if (nombre.length < 3) return responder({ error: "Falta el nombre completo" }, 400);
+  if (!rol) return responder({ error: "Falta el rol del usuario" }, 400);
+
+  // Quien llama tiene que poder crear ese rol (lo decide la base, no el panel).
+  const { data: puede, error: errorPuede } = await comoUsuario.rpc("fn_puede_crear_usuario", { p_rol_codigo: rol });
+  if (errorPuede) return responder({ error: "No se pudo verificar el permiso: " + errorPuede.message }, 500);
+  if (puede !== true) return responder({ error: "No tenés permiso para crear un usuario con ese rol." }, 403);
 
   const { data: creado, error: errorCrear } = await admin.auth.admin.createUser({
     email,
@@ -69,6 +74,20 @@ Deno.serve(async (req) => {
     const m = errorCrear.message ?? "";
     if (/already|exist/i.test(m)) return responder({ error: "Ya existe una cuenta con ese correo" }, 409);
     return responder({ error: "No se pudo crear la cuenta: " + m }, 400);
+  }
+
+  const { error: errorAlta } = await comoUsuario.rpc("fn_usuario_crear", {
+    p_auth_id: creado.user.id,
+    p_nombre: nombre,
+    p_correo: email,
+    p_rol_codigo: rol,
+    p_planta_id: plantaId,
+  });
+
+  if (errorAlta) {
+    // No queda cuenta de acceso sin perfil.
+    await admin.auth.admin.deleteUser(creado.user.id);
+    return responder({ error: "No se pudo registrar el usuario: " + errorAlta.message }, 400);
   }
 
   return responder({ id: creado.user.id, email: creado.user.email }, 201);
