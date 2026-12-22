@@ -1,2 +1,13 @@
 *.zip
 .DS_Store
+
+# Firma y compilados del APK: nunca al repositorio
+twa/*.keystore
+twa/*.jks
+twa/*.apk
+twa/*.aab
+twa/*.idsig
+twa/.gradle/
+twa/app/build/
+twa/build/
+twa/local.properties
