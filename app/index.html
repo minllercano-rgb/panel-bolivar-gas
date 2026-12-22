@@ -64,6 +64,12 @@
     <input id="re-dir" name="direccion" type="text" autocomplete="street-address"
            placeholder="Calle, sector, ciudad" required>
 
+    <label for="re-zona">¿En qué zona vives?</label>
+    <select id="re-zona" name="zona" required>
+      <option value="">Elige tu zona</option>
+    </select>
+    <p class="ayuda">La zona decide de qué planta te despachan. Si no aparece la tuya, avísale a la planta.</p>
+
     <div id="re-mapa" class="mapa" hidden>
       <p class="ayuda">Mueve el punto hasta tu portón si no cae donde es. Si no, la dirección escrita basta.</p>
       <div id="re-mapa-lienzo" class="mapa-lienzo"></div>
@@ -238,6 +244,6 @@
 <div id="aviso" class="aviso" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js?v=20261221-13"></script>
+<script src="app.js?v=20261221-14"></script>
 </body>
 </html>

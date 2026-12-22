@@ -161,6 +161,17 @@ $('#form-entrada').onsubmit = async (e) => {
   await ruta();
 };
 
+/* La zona es obligatoria: decide la planta. */
+async function cargarZonasApp() {
+  const sel = document.getElementById('re-zona');
+  if (!sel) return;
+  const { data, error } = await sb.rpc('fn_app_zonas');
+  if (error || !Array.isArray(data)) return;
+  sel.innerHTML = '<option value="">Elige tu zona</option>' +
+    data.map(z => `<option value="${z.id}">${z.nombre}</option>`).join('');
+}
+cargarZonasApp();
+
 /* ------------------------------------------------------------ registro */
 
 $('#form-registro').onsubmit = async (e) => {
@@ -174,11 +185,15 @@ $('#form-registro').onsubmit = async (e) => {
   const telefono = $('#re-tel').value.trim();
   const direccion = $('#re-dir').value.trim();
   const segmento = document.querySelector('input[name="segmento"]:checked').value;
+  const zona = ($('#re-zona') && $('#re-zona').value) || '';
   const clave = $('#re-clave').value;
   const clave2 = $('#re-clave2').value;
 
   if (documento.replace(/\D/g, '').length < 6) {
     err.textContent = 'Escribe bien tu cédula o RIF.'; err.hidden = false; return;
+  }
+  if (!zona) {
+    err.textContent = 'Elige tu zona: de ella depende la planta que te despacha.'; err.hidden = false; return;
   }
   if (clave.length < 6) {
     err.textContent = 'La clave necesita al menos 6 caracteres.'; err.hidden = false; return;
@@ -204,6 +219,14 @@ $('#form-registro').onsubmit = async (e) => {
     }
 
     const { error } = await sb.auth.signInWithPassword({ email: correoDe(documento), password: clave });
+    if (!error) {
+      // La zona manda: de ella sale la planta, sin cálculo de distancias.
+      const z = await sb.rpc('fn_app_asignar_zona', { p_zona_id: zona });
+      if (z.error) {
+        err.textContent = 'La cuenta se creó, pero no se pudo guardar tu zona. Avísale a la planta.';
+        err.hidden = false;
+      }
+    }
     if (!error && CONFIG.mapsKey && mapaRegistro && puntoConfirmado) {
       // El punto es opcional: si falla, la cuenta sigue con la dirección escrita.
       const q = mapaRegistro.punto();
