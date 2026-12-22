@@ -1570,7 +1570,7 @@ function pintarTablaVentas(filtro) {
     btn.addEventListener('click', () => abrirComprobante(btn.getAttribute('data-comprobante')));
   });
   cont.querySelectorAll('[data-nota]').forEach(btn => {
-    btn.addEventListener('click', () => emitirNotaFiscal(btn.getAttribute('data-venta'), btn.getAttribute('data-nota')));
+    btn.addEventListener('click', () => emitirNotaFiscal(btn.getAttribute('data-venta'), btn.getAttribute('data-nota'), Number(btn.getAttribute('data-monto') || 0)));
   });
 }
 
@@ -1602,7 +1602,7 @@ function notasDeVenta(v) {
       : '<span class="cell-mail">Sin factura</span>';
   }
   return `<div class="notas-btns">
-      <button class="btn btn-outline btn-sm" data-nota="nota_credito" data-venta="${v.id}">Nota de crédito</button>
+      <button class="btn btn-outline btn-sm" data-nota="nota_credito" data-venta="${v.id}" data-monto="${v.monto_usd}">Nota de crédito</button>
       <button class="btn btn-outline btn-sm" data-nota="nota_debito" data-venta="${v.id}">Nota de débito</button>
     </div>`;
 }
@@ -1779,8 +1779,29 @@ function pintarTablaFiscal() {
   });
 }
 
-async function emitirNotaFiscal(ventaId, tipo) {
+async function emitirNotaFiscal(ventaId, tipo, montoFactura) {
   const etiqueta = tipo === 'nota_credito' ? 'nota de crédito' : 'nota de débito';
+  const esCredito = tipo === 'nota_credito';
+  let monto = null;
+
+  if (esCredito) {
+    // Se dice claro qué va a pasar antes de confirmar.
+    const texto = window.prompt(
+      `Nota de crédito sobre una factura de USD ${fmtNum(montoFactura, 2)}.\n\n` +
+      'Escribí el monto en dólares.\n' +
+      'Si es el total: ANULA la venta y DEVUELVE el gas al tanque.\n' +
+      'Si es menor: sólo ajusta el monto, la venta sigue viva y el gas no se toca.',
+      fmtNum(montoFactura, 2));
+    if (texto === null) return;
+    monto = Number(String(texto).replace(/\./g, '').replace(',', '.'));
+    if (!(monto > 0)) { toast('El monto tiene que ser mayor que cero.', 'err'); return; }
+    const esTotal = Math.abs(monto - montoFactura) < 0.005;
+    const sigue = window.confirm(esTotal
+      ? `Nota por el TOTAL (USD ${fmtNum(monto, 2)}).\n\nEsta nota ANULA la venta y DEVUELVE el gas al tanque. ¿Seguimos?`
+      : `Nota PARCIAL (USD ${fmtNum(monto, 2)} de ${fmtNum(montoFactura, 2)}).\n\nSólo ajusta el monto: la venta sigue viva y el gas no se toca. ¿Seguimos?`);
+    if (!sigue) return;
+  }
+
   const motivo = window.prompt(`Motivo de la ${etiqueta} (queda escrito en el documento):`);
   if (motivo === null) return;
   if (String(motivo).trim().length < 10) {
@@ -1788,7 +1809,8 @@ async function emitirNotaFiscal(ventaId, tipo) {
     return;
   }
   const { error } = await sb.rpc('fn_fiscal_nota', {
-    p_venta_id: ventaId, p_tipo: tipo, p_motivo: String(motivo).trim()
+    p_venta_id: ventaId, p_tipo: tipo, p_motivo: String(motivo).trim(),
+    p_monto_usd: esCredito ? monto : null
   });
   if (error) { toast(traducirError(error), 'err'); return; }
   toast(`La ${etiqueta} quedó en la cola con su número.`);
