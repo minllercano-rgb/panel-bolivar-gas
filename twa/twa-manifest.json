@@ -16,7 +16,10 @@
   "iconUrl": "https://minllercano-rgb.github.io/panel-bolivar-gas/app/assets/icon-512.png",
   "maskableIconUrl": "https://minllercano-rgb.github.io/panel-bolivar-gas/app/assets/icon-512.png",
   "splashScreenFadeOutDuration": 300,
-  "signingKey": { "path": "./android.keystore", "alias": "bolivar-gas" },
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "bolivar-gas"
+  },
   "appVersionName": "1.0.0",
   "appVersionCode": 1,
   "shortcuts": [],
@@ -24,12 +27,14 @@
   "webManifestUrl": "https://minllercano-rgb.github.io/panel-bolivar-gas/app/manifest.webmanifest",
   "fallbackType": "customtabs",
   "features": {},
-  "alphaDependencies": { "enabled": false },
+  "alphaDependencies": {
+    "enabled": false
+  },
   "enableSiteSettingsShortcut": true,
   "isChromeOSOnly": false,
   "isMetaQuest": false,
   "fullScopeUrl": "https://minllercano-rgb.github.io/panel-bolivar-gas/app/",
-  "minSdkVersion": 21,
+  "minSdkVersion": 24,
   "orientation": "portrait",
   "fingerprints": [],
   "additionalTrustedOrigins": [],
