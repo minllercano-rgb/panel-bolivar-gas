@@ -369,3 +369,10 @@ td.cell-actions{white-space:nowrap}
   .modal-head,.modal-foot{display:none!important}
   .modal-body{max-height:none!important;overflow:visible!important}
 }
+
+/* Documentos fiscales: barra de filtros y botones de nota */
+.fiscal-filtros{display:flex;flex-wrap:wrap;gap:12px}
+.fiscal-filtros label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted, #6b7280);min-width:150px}
+.fiscal-filtros select,.fiscal-filtros input{padding:8px 10px;border:1px solid var(--line,#d9dee3);border-radius:8px;font:inherit;font-size:14px;background:#fff}
+.notas-btns{display:flex;gap:6px;flex-wrap:wrap}
+@media (max-width:760px){ .fiscal-filtros label{min-width:calc(50% - 6px)} }

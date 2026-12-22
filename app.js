@@ -231,6 +231,7 @@ function pintarVista() {
   else if (estado.vista === 'choferes') pintarChoferes();
   else if (estado.vista === 'despachos') pintarDespachos();
   else if (estado.vista === 'ventas') pintarVentas();
+  else if (estado.vista === 'fiscal') pintarFiscal();
   else if (estado.vista === 'cobros') pintarCobros();
 
   else if (estado.vista === 'avisos') pintarAvisos();
@@ -1377,7 +1378,7 @@ async function cargarVentas() {
 
   const { data, error } = await sb
     .from('venta')
-    .select('id, numero_visible, fecha_negocio, tipo, condicion_pago, monto_usd, monto_ves, estado, cliente:cliente_id(nombre, codigo), planta:planta_id(nombre)')
+    .select('id, numero_visible, fecha_negocio, tipo, condicion_pago, monto_usd, monto_ves, estado, cliente:cliente_id(nombre, codigo), planta:planta_id(nombre), documento_fiscal(id, tipo, estado, numero_documento, numero_control)')
     .order('fecha_negocio', { ascending: false })
     .order('numero', { ascending: false })
     .limit(200);
@@ -1422,12 +1423,13 @@ function pintarTablaVentas(filtro) {
       <td data-label="Monto">$ ${fmtNum(v.monto_usd, 2)}</td>
       <td data-label="Estado"><span class="badge ${v.estado === 'anulada' ? 'off' : ''}">${v.estado === 'anulada' ? 'Anulada' : 'Emitida'}</span></td>
       <td data-label=""><button class="btn btn-outline btn-sm" data-comprobante="${v.id}">Comprobante</button></td>
+      <td data-label="Notas">${notasDeVenta(v)}</td>
     </tr>`).join('');
 
   cont.innerHTML = `
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Venta</th><th>Tipo</th><th>Fecha</th><th>Pago</th><th>Monto</th><th>Estado</th><th></th></tr></thead>
+        <thead><tr><th>Venta</th><th>Tipo</th><th>Fecha</th><th>Pago</th><th>Monto</th><th>Estado</th><th></th><th>Notas</th></tr></thead>
         <tbody>${filas}</tbody>
       </table>
     </div>
@@ -1436,8 +1438,228 @@ function pintarTablaVentas(filtro) {
   cont.querySelectorAll('[data-comprobante]').forEach(btn => {
     btn.addEventListener('click', () => abrirComprobante(btn.getAttribute('data-comprobante')));
   });
+  cont.querySelectorAll('[data-nota]').forEach(btn => {
+    btn.addEventListener('click', () => emitirNotaFiscal(btn.getAttribute('data-venta'), btn.getAttribute('data-nota')));
+  });
 }
 
+
+/* ------------------------------------------------- documentos fiscales */
+
+const TIPO_FISCAL = {
+  factura: 'Factura', nota_credito: 'Nota de crédito', nota_debito: 'Nota de débito', guia_despacho: 'Guía de despacho'
+};
+const ESTADO_FISCAL = {
+  pendiente: 'Pendiente', enviando: 'Enviando', enviado: 'Enviado',
+  rechazado: 'Rechazado', contingencia: 'Contingencia', anulado: 'Anulado'
+};
+const ESTADO_FISCAL_CLASE = {
+  pendiente: 'neutral', enviando: 'neutral', enviado: '',
+  rechazado: 'off', contingencia: 'off', anulado: 'off'
+};
+
+/* Botones de nota en la lista de ventas: sólo cuando la venta tiene factura
+   ya enviada. Si no la tiene, no se muestran y la pantalla de documentos
+   explica por qué. */
+function notasDeVenta(v) {
+  const docs = v.documento_fiscal || [];
+  const factura = docs.find(d => d.tipo === 'factura' && d.estado === 'enviado');
+  if (!factura) {
+    const hayFactura = docs.some(d => d.tipo === 'factura');
+    return hayFactura
+      ? '<span class="cell-mail">Factura sin enviar</span>'
+      : '<span class="cell-mail">Sin factura</span>';
+  }
+  return `<div class="notas-btns">
+      <button class="btn btn-outline btn-sm" data-nota="nota_credito" data-venta="${v.id}">Nota de crédito</button>
+      <button class="btn btn-outline btn-sm" data-nota="nota_debito" data-venta="${v.id}">Nota de débito</button>
+    </div>`;
+}
+
+function pintarFiscal() {
+  const plantas = (estado.plantas || [])
+    .map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('');
+  const tipos = Object.keys(TIPO_FISCAL)
+    .map(t => `<option value="${t}">${TIPO_FISCAL[t]}</option>`).join('');
+  const estados = Object.keys(ESTADO_FISCAL)
+    .map(e => `<option value="${e}">${ESTADO_FISCAL[e]}</option>`).join('');
+
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Documentos fiscales</h1>
+        <p>Lo emitido y lo que espera salir, con su número y su estado.</p>
+      </div>
+    </div>
+    ${avisoSinPerfil()}
+    <div class="card" style="padding:14px 16px">
+      <div class="fiscal-filtros">
+        <label>Planta<select id="fis-planta"><option value="">Todas</option>${plantas}</select></label>
+        <label>Tipo<select id="fis-tipo"><option value="">Todos</option>${tipos}</select></label>
+        <label>Estado<select id="fis-estado"><option value="">Todos</option>${estados}</select></label>
+        <label>Desde<input id="fis-desde" type="date"></label>
+        <label>Hasta<input id="fis-hasta" type="date"></label>
+      </div>
+      <div class="buscador" style="margin-top:12px;max-width:100%">
+        <input id="fis-buscar" type="search" placeholder="Buscar por número de documento, número de control o venta…" aria-label="Buscar documento fiscal">
+      </div>
+    </div>
+    <div class="card" id="lista-fiscal"><div class="skel">Cargando documentos…</div></div>
+    <div class="card" style="padding:14px 16px;margin-top:14px">
+      <h2 style="font-size:15px;margin:0 0 8px">Qué se puede hacer desde acá</h2>
+      <ul class="hint" style="margin:0;padding-left:18px;line-height:1.6">
+        <li>Las notas de crédito y débito salen de una venta con factura ya enviada. Si la venta no tiene factura, la base no lo permite y acá se avisa antes de pedir el motivo.</li>
+        <li>Reintentar devuelve el documento a la cola con el mismo número. Sólo aplica a un documento rechazado o en contingencia.</li>
+        <li>El envío al proveedor lo hace el proceso de emisión, que todavía no está conectado: los pendientes se quedan en cola hasta que se conecte.</li>
+        <li>La emisión en producción está apagada. Todo lo que se ve acá es del ambiente de prueba.</li>
+      </ul>
+    </div>`;
+
+  ['fis-planta', 'fis-tipo', 'fis-estado', 'fis-desde', 'fis-hasta'].forEach(id => {
+    const el = $('#' + id);
+    if (el) el.addEventListener('change', () => pintarTablaFiscal());
+  });
+  const b = $('#fis-buscar');
+  if (b) b.addEventListener('input', () => pintarTablaFiscal());
+  cargarFiscal();
+}
+
+async function cargarFiscal() {
+  const cont = $('#lista-fiscal');
+  if (!cont) return;
+
+  const { data, error } = await sb
+    .from('documento_fiscal')
+    .select('id, tipo, estado, ambiente, numero_documento, numero_control, intentos, proximo_intento, ultimo_error, mensaje_proveedor, fecha_negocio, monto_usd, monto_ves, archivo_pdf, venta:venta_id(numero_visible, cliente:cliente_id(nombre), planta:planta_id(id, nombre))')
+    .order('fecha_negocio', { ascending: false })
+    .order('numero_documento', { ascending: false })
+    .limit(300);
+
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar los documentos fiscales.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  estado.fiscal = data || [];
+  pintarTablaFiscal();
+}
+
+function pintarTablaFiscal() {
+  const cont = $('#lista-fiscal');
+  if (!cont) return;
+
+  const planta = ($('#fis-planta') || {}).value || '';
+  const tipo = ($('#fis-tipo') || {}).value || '';
+  const est = ($('#fis-estado') || {}).value || '';
+  const desde = ($('#fis-desde') || {}).value || '';
+  const hasta = ($('#fis-hasta') || {}).value || '';
+  const q = String((($('#fis-buscar') || {}).value) || '').trim().toLowerCase();
+
+  const todos = estado.fiscal || [];
+  const lista = todos.filter(d => {
+    const v = d.venta || {};
+    if (planta && (!v.planta || v.planta.id !== planta)) return false;
+    if (tipo && d.tipo !== tipo) return false;
+    if (est && d.estado !== est) return false;
+    if (desde && String(d.fecha_negocio || '') < desde) return false;
+    if (hasta && String(d.fecha_negocio || '') > hasta) return false;
+    if (q) {
+      const texto = [
+        String(d.numero_documento == null ? '' : d.numero_documento).padStart(8, '0'),
+        d.numero_control, v.numero_visible,
+        v.cliente && v.cliente.nombre, v.planta && v.planta.nombre
+      ].filter(Boolean).join(' ').toLowerCase();
+      if (!texto.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!todos.length) {
+    cont.innerHTML = `<div class="empty">Todavía no hay documentos fiscales.<br><small>Se crean al emitir la factura de una venta.</small></div>`;
+    return;
+  }
+  if (!lista.length) {
+    cont.innerHTML = `<div class="empty">Ningún documento coincide con los filtros.</div>`;
+    return;
+  }
+
+  const filas = lista.map(d => {
+    const v = d.venta || {};
+    const num = String(d.numero_documento == null ? '' : d.numero_documento).padStart(8, '0');
+    const motivo = d.estado === 'rechazado' || d.estado === 'contingencia'
+      ? (d.ultimo_error || d.mensaje_proveedor || '')
+      : '';
+    const puedeReintentar = d.estado === 'rechazado' || d.estado === 'contingencia';
+    const puedeNota = d.tipo === 'factura' && d.estado === 'enviado';
+    const pdf = d.archivo_pdf
+      ? `<button class="btn btn-outline btn-sm" data-pdf="${escapar(d.archivo_pdf)}">PDF</button>`
+      : '';
+    const reintentar = puedeReintentar
+      ? `<button class="btn btn-outline btn-sm" data-reintentar="${d.id}">Reintentar</button>` : '';
+    return `<tr>
+      <td class="cell-main" data-label="Documento">
+        <div class="cell-name">${escapar(num)}</div>
+        <div class="cell-mail">${TIPO_FISCAL[d.tipo] || escapar(d.tipo)}</div>
+      </td>
+      <td data-label="Control">${escapar(d.numero_control || '—')}</td>
+      <td data-label="Fecha">${fmtFechaCorta(d.fecha_negocio)}</td>
+      <td class="cell-main" data-label="Cliente">
+        <div class="cell-name">${escapar((v.cliente && v.cliente.nombre) || '—')}</div>
+        <div class="cell-mail">${escapar(v.numero_visible || '—')}</div>
+      </td>
+      <td data-label="Planta">${escapar((v.planta && v.planta.nombre) || '—')}</td>
+      <td data-label="Bolívares">Bs. ${fmtNum(d.monto_ves, 2)}</td>
+      <td data-label="Dólares">USD ${fmtNum(d.monto_usd, 2)}</td>
+      <td data-label="Estado">
+        <span class="badge ${ESTADO_FISCAL_CLASE[d.estado] || ''}">${ESTADO_FISCAL[d.estado] || escapar(d.estado)}</span>
+        ${motivo ? `<div class="cell-mail">${escapar(motivo)}</div>` : ''}
+        ${d.estado === 'pendiente' && d.proximo_intento ? `<div class="cell-mail">Reintenta ${fmtFecha(d.proximo_intento)}</div>` : ''}
+      </td>
+      <td data-label="">${pdf}${reintentar}</td>
+    </tr>`;
+  }).join('');
+
+  cont.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Documento</th><th>Control</th><th>Fecha</th><th>Cliente</th><th>Planta</th>
+          <th>Bolívares</th><th>Dólares</th><th>Estado</th><th></th>
+        </tr></thead>
+        <tbody>${filas}</tbody>
+      </table>
+    </div>
+    <p class="hint" style="padding:12px 16px 16px">${lista.length} de ${todos.length} documentos.</p>`;
+
+  cont.querySelectorAll('[data-pdf]').forEach(btn => {
+    btn.addEventListener('click', () => window.open(btn.getAttribute('data-pdf'), '_blank', 'noopener'));
+  });
+  cont.querySelectorAll('[data-reintentar]').forEach(btn => {
+    btn.addEventListener('click', () => reintentarFiscal(btn.getAttribute('data-reintentar')));
+  });
+}
+
+async function emitirNotaFiscal(ventaId, tipo) {
+  const etiqueta = tipo === 'nota_credito' ? 'nota de crédito' : 'nota de débito';
+  const motivo = window.prompt(`Motivo de la ${etiqueta} (queda escrito en el documento):`);
+  if (motivo === null) return;
+  if (String(motivo).trim().length < 10) {
+    toast('El motivo tiene que explicar la nota (mínimo 10 caracteres).', 'err');
+    return;
+  }
+  const { error } = await sb.rpc('fn_fiscal_nota', {
+    p_venta_id: ventaId, p_tipo: tipo, p_motivo: String(motivo).trim()
+  });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast(`La ${etiqueta} quedó en la cola con su número.`);
+  if (estado.vista === 'fiscal') cargarFiscal(); else cargarVentas();
+}
+
+async function reintentarFiscal(id) {
+  const { error } = await sb.rpc('fn_fiscal_reintentar', { p_documento_id: id });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('El documento volvió a la cola con el mismo número.');
+  cargarFiscal();
+}
 
 /* ------------------------------------------------------- comprobante de venta */
 
