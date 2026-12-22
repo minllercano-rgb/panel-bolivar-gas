@@ -1670,6 +1670,9 @@ async function cargarCaja() {
     if (ap && (!ci || ci.estado !== 'cerrado')) {
       acciones.push(`<button class="btn btn-sm btn-primary" data-cerrar="${p.id}">Cerrar el día</button>`);
     }
+    if (ci && ci.estado === 'cerrado' && estado.esAdmin) {
+      acciones.push(`<button class="btn btn-sm btn-outline" data-reabrir="${ci.id}">Reabrir cierre</button>`);
+    }
 
     return `<div class="card tanque-card">
       <div class="tanque-top">
@@ -1695,6 +1698,8 @@ async function cargarCaja() {
     b.addEventListener('click', () => abrirCaja(b.dataset.abrir)));
   cont.querySelectorAll('button[data-cerrar]').forEach(b =>
     b.addEventListener('click', () => cerrarPlanta(b.dataset.cerrar)));
+  cont.querySelectorAll('button[data-reabrir]').forEach(b =>
+    b.addEventListener('click', () => reabrirCierre(b.dataset.reabrir)));
 
   const gen = $('#caja-general');
   const g = estado.caja.general;
@@ -1704,13 +1709,39 @@ async function cargarCaja() {
         <h2>Cierre general del día</h2>
         <p>${g ? (g.estado === 'cerrado' ? 'Cerrado' : 'Abierto') : 'Sin cerrar'}${g ? ` · ventas $ ${fmtNum(g.total_ventas_usd, 2)} · diferencia Bs ${fmtNum(g.diferencia_ves, 2)}` : ''}</p>
       </div>
-      ${estado.esAdmin ? `<button class="btn btn-primary" id="btn-cerrar-general">Cerrar el día</button>` : ''}
+      ${estado.esAdmin && g && g.estado === 'cerrado' ? `<button class="btn btn-outline" id="btn-reabrir-general">Reabrir cierre general</button>` : ''}
+      ${estado.esAdmin && (!g || g.estado !== 'cerrado') ? `<button class="btn btn-primary" id="btn-cerrar-general">Cerrar el día</button>` : ''}
     </div>
     <p class="hint" style="padding:0 16px 16px">Sólo se puede cerrar cuando las cuatro plantas están cerradas.</p>`;
 
   if (estado.esAdmin && $('#btn-cerrar-general')) {
     $('#btn-cerrar-general').addEventListener('click', cerrarGeneral);
   }
+  if (estado.esAdmin && $('#btn-reabrir-general')) {
+    $('#btn-reabrir-general').addEventListener('click', () => reabrirCierreGeneral(g.id));
+  }
+}
+
+
+/* Reabrir un cierre: sólo el administrador general, con motivo, y queda en el historial. */
+async function reabrirCierre(cierreId) {
+  const motivo = window.prompt('Motivo para reabrir el cierre (queda registrado):');
+  if (motivo === null) return;
+  if (motivo.trim().length < 10) { toast('El motivo tiene que explicar por qué se reabre.', 'err'); return; }
+  const { error } = await sb.rpc('fn_reabrir_cierre_planta', { p_cierre_id: cierreId, p_motivo: motivo.trim() });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Cierre reabierto. Volvé a cerrar el día cuando esté todo.');
+  cargarCaja();
+}
+
+async function reabrirCierreGeneral(cierreId) {
+  const motivo = window.prompt('Motivo para reabrir el cierre general (queda registrado):');
+  if (motivo === null) return;
+  if (motivo.trim().length < 10) { toast('El motivo tiene que explicar por qué se reabre.', 'err'); return; }
+  const { error } = await sb.rpc('fn_reabrir_cierre_general', { p_cierre_id: cierreId, p_motivo: motivo.trim() });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Cierre general reabierto.');
+  cargarCaja();
 }
 
 async function abrirCaja(plantaId) {
