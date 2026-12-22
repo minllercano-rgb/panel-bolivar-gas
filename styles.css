@@ -340,3 +340,32 @@ td.cell-actions{white-space:nowrap}
 
 /* el número de cuenta tiene 20 dígitos: que se vea completo */
 .inp-punto[data-campo="numero_cuenta"]{min-width:19rem;font-variant-numeric:tabular-nums;letter-spacing:.03em}
+
+/* ---------------------------------------------------------- comprobante */
+.comprobante-card{width:min(880px,calc(100vw - 24px))}
+.comp{background:#fff;color:#111;font-size:13px}
+.comp-fiscal,.comp-interno{text-align:center;font-weight:700;letter-spacing:.4px;padding:8px;border-radius:6px;margin-bottom:12px}
+.comp-fiscal{background:#e7f4ec;color:#14532d}
+.comp-interno{background:#fdeaea;color:#7f1d1d}
+.comp-head{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid #d8d8d8;padding-bottom:10px;margin-bottom:10px}
+.comp-emisor{font-size:16px;font-weight:700;margin-bottom:4px}
+.comp-linea{color:#444}
+.comp-nums{text-align:right;color:#333;line-height:1.5}
+.comp-receptor{border:1px solid #d8d8d8;border-radius:6px;padding:8px 10px;margin-bottom:12px;line-height:1.6}
+.comp-tabla{width:100%;border-collapse:collapse;margin-bottom:10px}
+.comp-tabla th{background:#1f6f4a;color:#fff;font-size:11px;text-transform:uppercase;padding:6px;text-align:left}
+.comp-tabla td{padding:6px;border-bottom:1px solid #ececec}
+.comp-tabla .num{text-align:right;white-space:nowrap}
+.comp-tabla tfoot td{border-bottom:1px solid #f2f2f2;font-weight:600}
+.comp-tabla tfoot .fuerte td{border-top:1px solid #bbb}
+.comp-tabla tfoot .total td{background:#eef6f1;font-size:14px}
+.comp-tasa{margin:8px 0;font-weight:600}
+.comp-leyenda{font-size:11px;color:#444;line-height:1.5;margin:8px 0}
+.comp-pie{border-top:1px solid #d8d8d8;padding-top:8px;font-size:11px;color:#555;text-align:center}
+@media print{
+  body *{visibility:hidden!important}
+  #dlg-comprobante,#dlg-comprobante *{visibility:visible!important}
+  #dlg-comprobante{position:absolute;left:0;top:0;width:100%;border:0}
+  .modal-head,.modal-foot{display:none!important}
+  .modal-body{max-height:none!important;overflow:visible!important}
+}

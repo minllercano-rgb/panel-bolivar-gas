@@ -196,6 +196,9 @@ function conectarAccionesFijas() {
   if (g('desp-guardar')) g('desp-guardar').onclick = guardarDespacho;
   if (g('desp-prestador')) g('desp-prestador').onchange = actualizarChoferesDespacho;
   if (g('btn-guardar-pedido')) g('btn-guardar-pedido').onclick = guardarPedido;
+  if (g('comprobante-cerrar')) g('comprobante-cerrar').onclick = cerrarComprobante;
+  if (g('comprobante-cerrar-2')) g('comprobante-cerrar-2').onclick = cerrarComprobante;
+  if (g('comprobante-imprimir')) g('comprobante-imprimir').onclick = () => window.print();
 }
 
 async function cargarCatalogos() {
@@ -1418,16 +1421,161 @@ function pintarTablaVentas(filtro) {
       <td data-label="Pago"><span class="badge neutral">${v.condicion_pago === 'credito' ? 'Crédito' : 'Contado'}</span></td>
       <td data-label="Monto">$ ${fmtNum(v.monto_usd, 2)}</td>
       <td data-label="Estado"><span class="badge ${v.estado === 'anulada' ? 'off' : ''}">${v.estado === 'anulada' ? 'Anulada' : 'Emitida'}</span></td>
+      <td data-label=""><button class="btn btn-outline btn-sm" data-comprobante="${v.id}">Comprobante</button></td>
     </tr>`).join('');
 
   cont.innerHTML = `
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Venta</th><th>Tipo</th><th>Fecha</th><th>Pago</th><th>Monto</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Venta</th><th>Tipo</th><th>Fecha</th><th>Pago</th><th>Monto</th><th>Estado</th><th></th></tr></thead>
         <tbody>${filas}</tbody>
       </table>
     </div>
     <p class="hint" style="padding:12px 16px 16px">${lista.length} de ${estado.ventas.length} ventas.</p>`;
+
+  cont.querySelectorAll('[data-comprobante]').forEach(btn => {
+    btn.addEventListener('click', () => abrirComprobante(btn.getAttribute('data-comprobante')));
+  });
+}
+
+
+/* ------------------------------------------------------- comprobante de venta */
+
+/* Leyenda que exige el SENIAT para documentos expresados en bolívares con
+   equivalente en dólares. Se transcribe tal cual la trae el comprobante de
+   referencia del cliente. */
+const LEYENDA_MONEDA =
+  'Este documento se expresa en Bolívares con su equivalente en Dólares Americanos ' +
+  'al tipo de cambio corriente del mercado a la fecha de su emisión, según lo establecido ' +
+  'en el artículo 13 numeral 14 de la Providencia Administrativa SNAT/2024/000071 en ' +
+  'concordancia con el artículo 128 de la Ley del Banco Central de Venezuela (BCV), ' +
+  'artículo 25 de la Ley que establece el Impuesto al Valor Agregado (IVA) y 38 del ' +
+  'Reglamento General de la Ley que establece el Impuesto al Valor Agregado (RLIVA).';
+
+function montoBs(usd, tasa) {
+  return 'Bs. ' + fmtNum(Number(usd || 0) * Number(tasa || 0), 2);
+}
+function montoUsd(usd) {
+  return 'USD ' + fmtNum(Number(usd || 0), 2);
+}
+
+async function abrirComprobante(ventaId) {
+  const cuerpo = $('#comprobante-cuerpo');
+  if (!cuerpo) return;
+  cuerpo.innerHTML = '<div class="skel">Armando el comprobante…</div>';
+  $('#dlg-comprobante').showModal();
+
+  const { data: v, error } = await sb.from('venta')
+    .select('id, numero_visible, fecha_negocio, fecha, tipo, condicion_pago, monto_usd, monto_ves, tasa_cambio, estado,' +
+            'cliente:cliente_id(nombre, codigo, rif, cedula, direccion, correo, telefono, segmento:segmento_id(codigo)),' +
+            'planta:planta_id(nombre, direccion, telefono, empresa:empresa_id(nombre, rif, direccion, telefono))')
+    .eq('id', ventaId).single();
+
+  if (error || !v) {
+    cuerpo.innerHTML = '<div class="empty">No se pudo leer la venta.<br><small>' +
+      escapar(error ? traducirError(error) : 'Sin datos') + '</small></div>';
+    return;
+  }
+
+  const [{ data: lineas }, { data: fiscal }] = await Promise.all([
+    sb.from('venta_detalle')
+      .select('linea, tipo, litros, precio_unitario_usd, subtotal_usd, calibre:calibre_id(nombre), envase:envase_id(codigo)')
+      .eq('venta_id', ventaId).order('linea'),
+    sb.from('documento_fiscal')
+      .select('numero_documento, numero_control, estado, ambiente')
+      .eq('venta_id', ventaId).eq('tipo', 'factura').maybeSingle()
+  ]);
+
+  const tasa = Number(v.tasa_cambio || 0);
+  const comercial = v.cliente && v.cliente.segmento && v.cliente.segmento.codigo === 'comercial';
+  const alicuota = comercial ? 0.16 : 0;
+
+  const filas = (lineas || []).map(l => {
+    const totalUsd = Number(l.subtotal_usd || 0);
+    const baseUsd = alicuota ? totalUsd / (1 + alicuota) : totalUsd;
+    const ivaUsd = totalUsd - baseUsd;
+    const desc = l.tipo === 'recarga'
+      ? 'Recarga ' + (l.calibre ? l.calibre.nombre : '') + (l.envase ? ' · envase ' + l.envase.codigo : '')
+      : (l.tipo === 'granel' ? 'Granel ' + fmtNum(l.litros, 3) + ' L' : 'Cilindro nuevo');
+    return { desc, cant: l.tipo === 'granel' ? fmtNum(l.litros, 3) + ' L' : '1', baseUsd, ivaUsd, totalUsd };
+  });
+
+  const sum = (k) => filas.reduce((a, f) => a + f[k], 0);
+  const totBase = sum('baseUsd'), totIva = sum('ivaUsd'), tot = sum('totalUsd');
+
+  const empresa = (v.planta && v.planta.empresa) || {};
+  const esFiscal = !!(fiscal && fiscal.numero_control && fiscal.estado !== 'anulado');
+  const cabecera = esFiscal
+    ? '<div class="comp-fiscal">DOCUMENTO EMITIDO SEGÚN INFORMACIÓN FISCAL REGISTRADA</div>'
+    : '<div class="comp-interno">COMPROBANTE DE VENTA · DOCUMENTO NO VÁLIDO COMO FACTURA FISCAL</div>';
+
+  const filaTot = (etiqueta, usd, clase) => `
+    <tr class="${clase || ''}">
+      <td>${etiqueta}</td>
+      <td class="num">${montoUsd(usd)}</td>
+      <td class="num">${montoBs(usd, tasa)}</td>
+    </tr>`;
+
+  cuerpo.innerHTML = `
+    <div class="comp">
+      ${cabecera}
+      <div class="comp-head">
+        <div>
+          <div class="comp-emisor">${escapar(empresa.nombre || 'Bolívar Gas')}</div>
+          <div class="comp-linea">RIF: ${escapar(empresa.rif || '—')}</div>
+          <div class="comp-linea">${escapar(empresa.direccion || (v.planta ? v.planta.direccion : '') || '—')}</div>
+          <div class="comp-linea">Tel: ${escapar(empresa.telefono || (v.planta ? v.planta.telefono : '') || '—')}</div>
+        </div>
+        <div class="comp-nums">
+          <div><strong>N° de Documento:</strong> ${escapar(fiscal && fiscal.numero_documento ? fiscal.numero_documento : (v.numero_visible || '—'))}</div>
+          <div><strong>N° de Control:</strong> ${escapar(esFiscal ? fiscal.numero_control : 'No fiscal')}</div>
+          <div><strong>Fecha:</strong> ${fmtFechaCorta(v.fecha_negocio)}</div>
+          <div><strong>Condición de pago:</strong> ${v.condicion_pago === 'credito' ? 'Crédito' : 'Contado'}</div>
+        </div>
+      </div>
+
+      <div class="comp-receptor">
+        <div><strong>Cliente:</strong> ${escapar(v.cliente ? v.cliente.nombre : '—')}</div>
+        <div><strong>RIF/C.I.:</strong> ${escapar((v.cliente && (v.cliente.rif || v.cliente.cedula)) || '—')}</div>
+        <div><strong>Dirección:</strong> ${escapar((v.cliente && v.cliente.direccion) || '—')}</div>
+      </div>
+
+      <table class="comp-tabla">
+        <thead>
+          <tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Base USD</th><th class="num">IVA USD</th>
+              <th class="num">Total USD</th><th class="num">Base Bs</th><th class="num">IVA Bs</th><th class="num">Total Bs</th></tr>
+        </thead>
+        <tbody>
+          ${filas.map(f => `<tr>
+            <td>${escapar(f.desc)}</td>
+            <td class="num">${f.cant}</td>
+            <td class="num">${montoUsd(f.baseUsd)}</td>
+            <td class="num">${montoUsd(f.ivaUsd)}</td>
+            <td class="num">${montoUsd(f.totalUsd)}</td>
+            <td class="num">${montoBs(f.baseUsd, tasa)}</td>
+            <td class="num">${montoBs(f.ivaUsd, tasa)}</td>
+            <td class="num">${montoBs(f.totalUsd, tasa)}</td>
+          </tr>`).join('')}
+        </tbody>
+        <tfoot>
+          ${filaTot('Subtotal', totBase)}
+          ${filaTot('Exento', 0)}
+          ${filaTot('Base imponible (G)', totBase)}
+          ${filaTot('Alícuota IVA (' + (comercial ? '16,00%' : '0,00%') + ')', totIva)}
+          ${filaTot('Total', tot, 'fuerte')}
+          ${filaTot('Total a pagar', tot, 'total')}
+        </tfoot>
+      </table>
+
+      <div class="comp-tasa">Tasa de Cambio B.C.V. a la fecha de emisión: Bs. ${fmtNum(tasa, 4)}</div>
+      <p class="comp-leyenda">${escapar(LEYENDA_MONEDA)}</p>
+      <div class="comp-pie">${escapar(empresa.nombre || 'Bolívar Gas')} · RIF: ${escapar(empresa.rif || '—')} · ${escapar(v.planta ? v.planta.nombre : '')}</div>
+    </div>`;
+}
+
+function cerrarComprobante() {
+  const d = $('#dlg-comprobante');
+  if (d && d.open) d.close();
 }
 
 /* ------------------------------------------------------------------ cobros */
