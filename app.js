@@ -1455,7 +1455,8 @@ function hoyLocalISO() {
   return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10);
 }
 
-function pintarRutas() {
+async function pintarRutas() {
+  if (!estado.plantas || !estado.plantas.length) await cargarCatalogos();
   const plantas = (estado.plantas || [])
     .map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('');
   RUTA.planta = RUTA.planta || ((estado.plantas || [])[0] || {}).id || '';
