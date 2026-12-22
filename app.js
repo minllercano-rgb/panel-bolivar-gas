@@ -397,18 +397,10 @@ function pintarPlantas() {
     <div id="tarjetas-tanques" class="grid-tanques">
       <div class="card skel">Cargando tanques…</div>
     </div>
-    <div class="card" id="panel-zonas" style="margin-top:18px">
-      <div class="skel">Cargando zonas…</div>
-    </div>
-    <div class="card" id="panel-cuentas-cobro" style="margin-top:18px">
-      <div class="skel">Cargando cuentas de cobro…</div>
-    </div>
     <div class="card" id="panel-kardex" style="margin-top:18px">
       <div class="skel">Cargando kardex…</div>
     </div>`;
   cargarPlantas();
-  cargarZonas();
-  cargarCuentasCobro();
 }
 
 /* El punto de cada planta se usa para asignar clientes por cercanía.
