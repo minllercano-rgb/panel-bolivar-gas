@@ -57,3 +57,7 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 - Tanque de Angostura: volvió a **66.332,125 L** (recuperó los 106,5 L).
 - Caja de Angostura del 23/12: cierre recalculado en cero y **reabierto** (estado abierto, día usable; `fn_dia_cerrado` = false).
 - Sigue quedando como dato de prueba: el cliente **CL-GEN-002 PRUEBA RETENCION CA** (RIF J-99999999-9) y los pedidos 004897/004898 (quedaron facturados, sus ventas anuladas).
+
+## 23/12/2026 · Cuentas de prueba de permisos
+- **prueba.permisos@bolivargas.app** — rol usuario de planta, planta Caicara. Creada desde el panel como Master para probar los candados. Clave generada por el panel (12 caracteres). Se usa para verificar que la base rechaza notas, encolado fiscal, reintentos y crédito fuera de su planta.
+- **malisset19@gmail.com** — cuenta de acceso sin perfil, creada por el usuario el 23/12 10:56 a.m. **Eliminada** a pedido del usuario el 23/12 1:16 p.m. (auth, usuario y usuario_rol verificados en cero). Lisset Rodriguez (admonunare@gmail.com) no se tocó.
