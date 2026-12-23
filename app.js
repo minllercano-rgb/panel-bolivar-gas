@@ -273,6 +273,7 @@ function pintarVista() {
   else if (estado.vista === 'caja') pintarCaja();
   else if (estado.vista === 'reportes') pintarReportes();
   else if (estado.vista === 'rendiciones') pintarRendiciones();
+  else if (estado.vista === 'salidas') pintarSalidas();
 }
 
 function avisoSinPerfil() {
@@ -406,7 +407,8 @@ const TIPO_MOVIMIENTO = {
   ingreso_cisterna: 'Ingreso de cisterna',
   llenado: 'Llenado de envases',
   venta_granel: 'Venta a granel',
-  ajuste_volumetrico: 'Ajuste de inventario'
+  ajuste_volumetrico: 'Ajuste de inventario',
+  salida_sin_factura: 'Salida sin factura'
 };
 
 function fmtNum(n, dec = 2) {
@@ -2284,11 +2286,12 @@ async function cargarCaja() {
   if (!cont) return;
   const fecha = $('#caja-fecha').value || hoyISO();
 
-  const [{ data: aperturas }, { data: cierres }, { data: ventasDia }, { data: general }] = await Promise.all([
+  const [{ data: aperturas }, { data: cierres }, { data: ventasDia }, { data: general }, { data: salidasDia }] = await Promise.all([
     sb.from('caja_apertura').select('id, planta_id, monto_inicial_ves, abierta_en').eq('fecha', fecha),
     sb.from('cierre_planta').select('id, planta_id, estado, diferencia_ves, total_efectivo_esperado_ves, total_efectivo_contado_ves, total_ventas_usd, total_ventas_ves, justificacion').eq('fecha', fecha),
     sb.from('venta').select('planta_id, monto_usd, monto_ves, condicion_pago, retencion_iva_ves').eq('fecha_negocio', fecha).eq('estado', 'emitida'),
-    sb.from('cierre_general').select('id, fecha, estado, diferencia_ves, total_ventas_usd, total_ventas_ves').eq('fecha', fecha).maybeSingle()
+    sb.from('cierre_general').select('id, fecha, estado, diferencia_ves, total_ventas_usd, total_ventas_ves').eq('fecha', fecha).maybeSingle(),
+    sb.from('v_salidas_sin_factura').select('planta_id, litros, cilindros, motivo_nombre, estado').eq('fecha_negocio', fecha)
   ]);
 
   estado.caja = {
@@ -2296,6 +2299,7 @@ async function cargarCaja() {
     aperturas: aperturas || [],
     cierres: cierres || [],
     ventas: ventasDia || [],
+    salidas: salidasDia || [],
     general: general || null
   };
 
@@ -2307,6 +2311,10 @@ async function cargarCaja() {
     const contadoVes = ventasP.filter(v => v.condicion_pago === 'contado')
       .reduce((s, v) => s + Number(v.monto_ves || 0), 0);
     const retenidoVes = ventasP.reduce((s, v) => s + Number(v.retencion_iva_ves || 0), 0);
+    const salidasP = (estado.caja.salidas || []).filter(x => x.planta_id === p.id && x.estado !== 'anulada');
+    const salidasLitros = salidasP.reduce((s, x) => s + Number(x.litros || 0), 0);
+    const salidasCil = salidasP.reduce((s, x) => s + Number(x.cilindros || 0), 0);
+    const salidasMotivos = Array.from(new Set(salidasP.map(x => x.motivo_nombre))).join(', ');
 
     let estadoTxt = 'Sin abrir';
     let clase = 'neutral';
@@ -2341,6 +2349,7 @@ async function cargarCaja() {
       <div class="tanque-sub">${ventasP.length} venta(s) del día</div>
       <div class="tanque-sub">Contado: Bs ${fmtNum(contadoVes, 2)}</div>
       ${retenidoVes > 0 ? `<div class="tanque-sub">IVA retenido por clientes: Bs ${fmtNum(retenidoVes, 2)} (no entra a caja)</div>` : ''}
+      ${salidasLitros > 0 ? `<div class="tanque-sub">Salidas sin factura: ${fmtNum(salidasLitros, 3)} L${salidasCil > 0 ? ` · ${fmtNum(salidasCil, 0)} cilindro(s)` : ''} (${escapar(salidasMotivos)})</div>` : ''}
       <div class="tanque-sub">Apertura: Bs ${fmtNum(ap ? ap.monto_inicial_ves : 0, 2)}</div>
       ${ci ? `<div class="tanque-sub">Esperado Bs ${fmtNum(ci.total_efectivo_esperado_ves, 2)} · contado Bs ${fmtNum(ci.total_efectivo_contado_ves, 2)}</div>
               <div class="tanque-sub">Diferencia Bs ${fmtNum(ci.diferencia_ves, 2)}</div>
@@ -2548,6 +2557,21 @@ const REPORTES = {
     ],
     sumas: ['base_usd', 'iva_usd', 'monto_usd', 'monto_ves']
   },
+  salidas: {
+    titulo: 'Salidas sin factura',
+    detalle: 'Gas que salió del tanque sin venta, por motivo, con sus litros y cilindros. No son ventas y no llevan documento fiscal.',
+    fuente: 'v_salidas_sin_factura',
+    fecha: 'fecha_negocio',
+    columnas: [
+      ['fecha_negocio', 'Fecha', 'fecha'], ['planta', 'Planta'], ['tipo', 'Tipo'],
+      ['motivo_nombre', 'Motivo'], ['motivo_detalle', 'Detalle'],
+      ['beneficiario_nombre', 'Beneficiario'], ['beneficiario_documento', 'Cédula / RIF'],
+      ['cilindros', 'Cilindros', 'entero'], ['litros', 'Litros', 'litros'],
+      ['estado', 'Estado'], ['autorizado_por', 'Autorizó']
+    ],
+    sumas: ['litros', 'cilindros'],
+    salidas: true
+  },
   cxc: {
     titulo: 'Cuentas por cobrar',
     detalle: 'Lo que los clientes deben, con los días vencidos.',
@@ -2606,6 +2630,7 @@ function pintarReportes() {
         <div><label for="rep-desde">Desde</label><input id="rep-desde" type="date" value="${inicioDeMesISO()}"></div>
         <div><label for="rep-hasta">Hasta</label><input id="rep-hasta" type="date" value="${hoyISO()}"></div>
       </div>
+      <div id="rep-filtros"></div>
       <div class="rep-tabs" id="rep-tabs"></div>
     </div>
     <div class="card" id="rep-resultado"><div class="empty">Elige un reporte.</div></div>`;
@@ -2643,6 +2668,28 @@ async function cargarReporte(clave) {
 
   const desde = $('#rep-desde').value || inicioDeMesISO();
   const hasta = $('#rep-hasta').value || hoyISO();
+
+  // El reporte de salidas sin factura se filtra ademas por planta y por motivo.
+  const fdiv = $('#rep-filtros');
+  if (fdiv) {
+    if (!r.salidas) fdiv.innerHTML = '';
+    else {
+      estado.salFiltro = estado.salFiltro || { planta: '', motivo: '' };
+      fdiv.innerHTML = `<div class="fila-doble" style="margin-top:10px">
+        <div><label for="rep-sal-planta">Planta</label><select id="rep-sal-planta"><option value="">Todas</option>
+          ${(estado.plantas || []).map(p => `<option value="${p.id}"${estado.salFiltro.planta === p.id ? ' selected' : ''}>${escapar(p.nombre)}</option>`).join('')}</select></div>
+        <div><label for="rep-sal-motivo">Motivo</label><select id="rep-sal-motivo">
+          <option value="">Todos</option>
+          ${Object.entries(MOTIVO_SALIDA).map(([k, v]) => `<option value="${k}"${estado.salFiltro.motivo === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+      </div>`;
+      fdiv.querySelector('#rep-sal-planta').addEventListener('change', (e) => {
+        estado.salFiltro.planta = e.target.value; cargarReporte(clave);
+      });
+      fdiv.querySelector('#rep-sal-motivo').addEventListener('change', (e) => {
+        estado.salFiltro.motivo = e.target.value; cargarReporte(clave);
+      });
+    }
+  }
 
   cont.innerHTML = `<div class="skel" style="padding:16px">Cargando ${r.titulo.toLowerCase()}…</div>`;
 
@@ -2752,6 +2799,12 @@ async function cargarReporte(clave) {
     error = res.error;
   }
 
+  if (r.salidas && !error) {
+    const f = estado.salFiltro || { planta: '', motivo: '' };
+    if (f.planta) filas = filas.filter(x => x.planta_id === f.planta);
+    if (f.motivo) filas = filas.filter(x => x.motivo === f.motivo);
+  }
+
   if (error) {
     cont.innerHTML = `<div class="empty">No se pudo cargar el reporte.<br><small>${traducirError(error)}</small></div>`;
     return;
@@ -2798,6 +2851,23 @@ async function cargarReporte(clave) {
     const t = estado.granelTotales;
     totalesExtra = `Granel del período: ${fmtNum(t.litros, 3)} L · $ ${fmtNum(t.usd, 2)} · Bs ${fmtNum(t.bs, 2)}`
       + ` · ${t.despachos} línea(s) de despacho`;
+  }
+  if (r.salidas) {
+    const vivas = filas.filter(f => f.estado !== 'anulada');
+    const porMotivo = new Map();
+    vivas.forEach(f => {
+      const k = f.motivo_nombre || f.motivo || 'Sin motivo';
+      const prev = porMotivo.get(k) || { litros: 0, cilindros: 0, n: 0 };
+      prev.litros += Number(f.litros || 0);
+      prev.cilindros += Number(f.cilindros || 0);
+      prev.n += 1;
+      porMotivo.set(k, prev);
+    });
+    totalesExtra = Array.from(porMotivo.entries()).map(([k, v]) =>
+      `${k}: ${fmtNum(v.litros, 3)} L${v.cilindros > 0 ? ` · ${fmtNum(v.cilindros, 0)} cilindro(s)` : ''} (${v.n})`
+    ).join(' · ');
+    const anuladas = filas.length - vivas.length;
+    if (anuladas > 0) totalesExtra += ` · ${anuladas} anulada(s) no cuentan`;
   }
   if (r.rubros) {
     const porBloque = (nombre) => filas.filter(f => f.bloque === nombre)
@@ -4539,4 +4609,285 @@ async function cargarSaldosFavor() {
         <td data-label="Saldo">$ ${fmtNum(s.saldo_usd, 2)}</td>
       </tr>`).join('')}</tbody></table></div>`
       : '<div class="empty">No hay saldos a favor pendientes.</div>'}`;
+}
+
+/* ------------------------------------------- salidas sin factura (3.21)
+   Gas que sale del tanque sin venta. Un operador de planta la registra y un
+   administrador la autoriza; recién con la autorización baja el tanque y
+   queda la línea en el kardex. No genera venta, ni caja, ni documento fiscal. */
+
+const MOTIVO_SALIDA = {
+  donacion: 'Donación',
+  institucion_sin_recursos: 'Institución sin recursos',
+  perdida_autorizada: 'Pérdida autorizada',
+  otro: 'Otro (detallar)'
+};
+
+function puedeAutorizarSalidas() {
+  return estado.esAdmin || estado.roles.some(r => ['administrador_planta', 'administrador_general'].includes(r.codigo));
+}
+
+function pintarSalidas() {
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div>
+        <h1>Salidas sin factura</h1>
+        <p>Gas que sale del tanque sin venta: donación, institución sin recursos o pérdida autorizada.
+           Queda en el kardex del tanque y no toca ventas ni documentos fiscales.</p>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" id="btn-nueva-salida">Registrar salida</button>
+    </div>
+    ${avisoSinPerfil()}
+    <div class="card" style="padding:14px 16px;margin-bottom:14px">
+      <div class="fila-doble">
+        <div><label for="sal-filtro-planta">Planta</label>
+          <select id="sal-filtro-planta"><option value="">Todas</option>
+          ${(estado.plantas || []).map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('')}</select></div>
+        <div><label for="sal-filtro-estado">Estado</label>
+          <select id="sal-filtro-estado">
+            <option value="">Todas</option>
+            <option value="pendiente">Pendientes de autorizar</option>
+            <option value="autorizada">Autorizadas</option>
+            <option value="anulada">Anuladas</option>
+          </select></div>
+      </div>
+      <p class="hint" style="margin:10px 0 0">Una salida no mueve el tanque hasta que un administrador la autoriza.</p>
+    </div>
+    <div class="card" id="lista-salidas"><div class="skel">Cargando salidas…</div></div>`;
+
+  $('#btn-nueva-salida').addEventListener('click', abrirDlgSalida);
+  $('#sal-filtro-planta').addEventListener('change', cargarSalidas);
+  $('#sal-filtro-estado').addEventListener('change', cargarSalidas);
+  cargarSalidas();
+}
+
+async function cargarSalidas() {
+  const cont = $('#lista-salidas');
+  if (!cont) return;
+  let q = sb.from('v_salidas_sin_factura').select('*').order('fecha', { ascending: false }).limit(300);
+  const pl = $('#sal-filtro-planta') ? $('#sal-filtro-planta').value : '';
+  const es = $('#sal-filtro-estado') ? $('#sal-filtro-estado').value : '';
+  if (pl) q = q.eq('planta_id', pl);
+  if (es) q = q.eq('estado', es);
+
+  const { data, error } = await q;
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar las salidas.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  const filas = data || [];
+  if (!filas.length) {
+    cont.innerHTML = `<div class="empty">Todavía no hay salidas sin factura registradas.</div>`;
+    return;
+  }
+  const puede = puedeAutorizarSalidas();
+
+  cont.innerHTML = `<div class="kardex-head">
+      <div><h2>Salidas registradas</h2><p>${filas.length} salida(s).</p></div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th>Fecha</th><th>Planta</th><th>Salida</th><th>Motivo</th>
+        <th>Beneficiario</th><th>Estado</th><th>Registró / autorizó</th><th></th>
+      </tr></thead>
+      <tbody>${filas.map(f => {
+        const detalle = f.tipo === 'cilindro'
+          ? `${fmtNum(f.cilindros, 0)} cilindro(s) ${escapar(f.calibre || '')} · ${fmtNum(f.litros, 3)} L`
+          : `${fmtNum(f.litros, 3)} L a granel`;
+        const badge = f.estado === 'autorizada' ? '<span class="badge ok">Autorizada</span>'
+          : f.estado === 'pendiente' ? '<span class="badge neutral">Pendiente</span>'
+          : '<span class="badge off">Anulada</span>';
+        const motivoBase = MOTIVO_SALIDA[f.motivo] || f.motivo;
+        const motivo = f.motivo === 'otro' && f.motivo_detalle
+          ? `${escapar(motivoBase)}: ${escapar(f.motivo_detalle)}` : escapar(motivoBase);
+        const acciones = [];
+        if (f.estado === 'pendiente' && puede) acciones.push(`<button class="btn btn-primary btn-sm" data-autorizar="${f.id}">Autorizar</button>`);
+        if (f.estado !== 'anulada' && puede) acciones.push(`<button class="btn btn-outline btn-sm" data-anular="${f.id}">Anular</button>`);
+        return `<tr>
+          <td data-label="Fecha">${fmtFechaCorta(f.fecha_negocio)}</td>
+          <td data-label="Planta">${escapar(f.planta || '')}</td>
+          <td data-label="Salida">${detalle}</td>
+          <td data-label="Motivo">${motivo}${f.observacion ? `<br><small>${escapar(f.observacion)}</small>` : ''}${f.motivo_anulacion ? `<br><small>Anulada: ${escapar(f.motivo_anulacion)}</small>` : ''}</td>
+          <td data-label="Beneficiario">${escapar(f.beneficiario_nombre)}<br><small>${escapar(f.beneficiario_documento)}</small></td>
+          <td data-label="Estado">${badge}</td>
+          <td data-label="Registró / autorizó">${escapar(f.registrado_por || '—')}${f.autorizado_por ? `<br><small>Autorizó: ${escapar(f.autorizado_por)}</small>` : ''}</td>
+          <td data-label="">${acciones.join(' ')}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>`;
+
+  cont.querySelectorAll('[data-autorizar]').forEach(b =>
+    b.addEventListener('click', () => autorizarSalida(b.dataset.autorizar, b)));
+  cont.querySelectorAll('[data-anular]').forEach(b =>
+    b.addEventListener('click', () => anularSalida(b.dataset.anular, b)));
+}
+
+async function autorizarSalida(id, btn) {
+  if (!window.confirm('¿Autorizar esta salida? El tanque baja ahora y queda la línea en el kardex.')) return;
+  btn.disabled = true; btn.textContent = 'Autorizando…';
+  const { error } = await sb.rpc('fn_salida_autorizar', { p_salida_id: id });
+  if (error) {
+    btn.disabled = false; btn.textContent = 'Autorizar';
+    toast(traducirError(error), 'err');
+    return;
+  }
+  toast('Salida autorizada. El tanque ya la descontó.');
+  cargarSalidas();
+}
+
+async function anularSalida(id, btn) {
+  const motivo = window.prompt('Motivo de la anulación (queda registrado):');
+  if (motivo === null) return;
+  if (motivo.trim().length < 5) { toast('El motivo tiene que explicar la anulación.', 'err'); return; }
+  btn.disabled = true; btn.textContent = 'Anulando…';
+  const { error } = await sb.rpc('fn_salida_anular', { p_salida_id: id, p_motivo: motivo.trim() });
+  if (error) {
+    btn.disabled = false; btn.textContent = 'Anular';
+    toast(traducirError(error), 'err');
+    return;
+  }
+  toast('Salida anulada. Si estaba autorizada, el gas volvió al tanque.');
+  cargarSalidas();
+}
+
+function abrirDlgSalida() {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'modal';
+  dlg.innerHTML = `
+    <form method="dialog" class="modal-card" id="form-salida">
+      <header class="modal-head">
+        <h2>Registrar salida sin factura</h2>
+        <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+      </header>
+      <div class="modal-body">
+        <p class="hint">Queda pendiente hasta que un administrador la autorice.</p>
+
+        <label for="sal-planta">Planta</label>
+        <select id="sal-planta" required>
+          ${(estado.plantas || []).map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('')}
+        </select>
+
+        <label for="sal-tipo">Qué sale</label>
+        <select id="sal-tipo">
+          <option value="granel">Gas a granel (litros)</option>
+          <option value="cilindro">Cilindros llenos</option>
+        </select>
+
+        <div id="sal-bloque-granel">
+          <label for="sal-litros">Litros</label>
+          <input id="sal-litros" type="number" min="0.001" step="0.001" placeholder="0,000">
+        </div>
+
+        <div id="sal-bloque-cilindro" hidden>
+          <label for="sal-calibre">Calibre</label>
+          <select id="sal-calibre">
+            ${(estado.calibres || []).map(c => `<option value="${c.id}" data-litros="${c.litros}">${escapar(c.nombre)} (${fmtNum(c.litros, 3)} L)</option>`).join('')}
+          </select>
+          <label for="sal-cantidad">Cantidad de cilindros</label>
+          <input id="sal-cantidad" type="number" min="1" step="1" placeholder="0">
+          <p class="hint" id="sal-equiv">—</p>
+        </div>
+
+        <label for="sal-motivo">Motivo</label>
+        <select id="sal-motivo">
+          ${Object.entries(MOTIVO_SALIDA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}
+        </select>
+
+        <div id="sal-bloque-detalle" hidden>
+          <label for="sal-detalle">Detalle del motivo</label>
+          <input id="sal-detalle" type="text" maxlength="120" placeholder="Explique el motivo">
+        </div>
+
+        <label for="sal-beneficiario">Beneficiario</label>
+        <input id="sal-beneficiario" type="text" maxlength="120" placeholder="Nombre o institución" required>
+
+        <label for="sal-documento">Cédula o RIF del beneficiario</label>
+        <input id="sal-documento" type="text" maxlength="30" placeholder="V-12345678 o J-30123456-7" required>
+
+        <label for="sal-observacion">Observación</label>
+        <textarea id="sal-observacion" rows="2" maxlength="400" placeholder="Opcional"></textarea>
+
+        <p id="sal-error" class="error" role="alert" hidden></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-cerrar>Cancelar</button>
+        <button type="button" class="btn btn-primary" id="sal-guardar">Registrar salida</button>
+      </div>
+    </form>`;
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  dlg.querySelector('[data-cerrar]').addEventListener('click', () => dlg.remove());
+
+  const tipo = dlg.querySelector('#sal-tipo');
+  const actualizarBloques = () => {
+    const esGranel = tipo.value === 'granel';
+    dlg.querySelector('#sal-bloque-granel').hidden = !esGranel;
+    dlg.querySelector('#sal-bloque-cilindro').hidden = esGranel;
+  };
+  tipo.addEventListener('change', actualizarBloques);
+  actualizarBloques();
+
+  const motivo = dlg.querySelector('#sal-motivo');
+  const actualizarDetalle = () => {
+    dlg.querySelector('#sal-bloque-detalle').hidden = motivo.value !== 'otro';
+  };
+  motivo.addEventListener('change', actualizarDetalle);
+  actualizarDetalle();
+
+  const calibre = dlg.querySelector('#sal-calibre');
+  const cantidad = dlg.querySelector('#sal-cantidad');
+  const equivalencia = () => {
+    const opt = calibre.selectedOptions[0];
+    const litros = opt ? Number(opt.dataset.litros || 0) : 0;
+    const n = Number(cantidad.value || 0);
+    dlg.querySelector('#sal-equiv').textContent = n > 0 && litros > 0
+      ? `Son ${fmtNum(n * litros, 3)} L de gas.` : '—';
+  };
+  calibre.addEventListener('change', equivalencia);
+  cantidad.addEventListener('input', equivalencia);
+
+  dlg.querySelector('#sal-guardar').addEventListener('click', async () => {
+    const btn = dlg.querySelector('#sal-guardar');
+    const err = dlg.querySelector('#sal-error');
+    err.hidden = true;
+
+    const planta = dlg.querySelector('#sal-planta').value;
+    const esGranel = tipo.value === 'granel';
+    const litros = esGranel ? Number(dlg.querySelector('#sal-litros').value || 0) : null;
+    const cal = esGranel ? null : calibre.value;
+    const cant = esGranel ? null : Number(cantidad.value || 0);
+    const nombre = dlg.querySelector('#sal-beneficiario').value.trim();
+    const doc = dlg.querySelector('#sal-documento').value.trim();
+    const detalle = dlg.querySelector('#sal-detalle').value.trim();
+    const obs = dlg.querySelector('#sal-observacion').value.trim();
+
+    const falla = (m) => { err.textContent = m; err.hidden = false; };
+
+    if (!planta) return falla('Falta la planta.');
+    if (esGranel && !(litros > 0)) return falla('Indicá los litros que salen.');
+    if (!esGranel && !(cant > 0)) return falla('Indicá la cantidad de cilindros.');
+    if (nombre.length < 3) return falla('Falta el nombre del beneficiario.');
+    if (doc.length < 5) return falla('Falta la cédula o el RIF del beneficiario.');
+    if (motivo.value === 'otro' && detalle.length < 5) return falla('Detallá el motivo.');
+
+    btn.disabled = true; btn.textContent = 'Registrando…';
+    const { error } = await sb.rpc('fn_salida_registrar', {
+      p_planta_id: planta,
+      p_tipo: tipo.value,
+      p_motivo: motivo.value,
+      p_beneficiario_nombre: nombre,
+      p_beneficiario_documento: doc,
+      p_litros: esGranel ? litros : null,
+      p_calibre_id: cal,
+      p_cantidad: cant,
+      p_motivo_detalle: detalle || null,
+      p_observacion: obs || null
+    });
+    btn.disabled = false; btn.textContent = 'Registrar salida';
+    if (error) { falla(traducirError(error)); return; }
+    dlg.remove();
+    toast('Salida registrada. Falta que un administrador la autorice.');
+    cargarSalidas();
+  });
 }
