@@ -1662,7 +1662,10 @@ function retencionDeVenta(v) {
 function botonRetencion(v) {
   const monto = Number(v.retencion_iva_usd || 0);
   if (!(monto > 0) || v.estado === 'anulada') return '';
-  const ret = (v.retencion_iva || []).find(r => r.estado === 'activo');
+  // PostgREST devuelve la relación de uno a uno como objeto, no como lista.
+  const rel = v.retencion_iva;
+  const ret = Array.isArray(rel) ? rel.find(r => r.estado === 'activo')
+            : (rel && rel.estado === 'activo' ? rel : null);
   if (!ret) return '';
   if (ret.comprobante_numero) {
     return `<div class="cell-mail">Compr. ret. ${escapar(ret.comprobante_numero)}</div>`;
