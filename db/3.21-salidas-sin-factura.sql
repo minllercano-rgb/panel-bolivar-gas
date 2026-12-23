@@ -162,10 +162,12 @@ begin
     raise exception 'No tiene permiso en esa planta' using errcode='42501';
   end if;
   if length(btrim(coalesce(p_motivo,''))) < 5 then raise exception 'Indique el motivo de la anulación' using errcode='23514'; end if;
-  if s.estado = 'autorizada' then
-    insert into public.kardex_tanque(tanque_id, tipo, litros, fecha, usuario_id, motivo)
-    values (s.tanque_id, 'salida_sin_factura', s.litros, now(), v_uid,
-            'Reverso salida sin factura - ' || s.beneficiario_nombre || ' - ' || btrim(p_motivo));
+  -- Si ya habia salido del tanque, se devuelve con la linea de anulacion del
+  -- kardex (anula_kardex_id), que es la via normal para revertir un movimiento.
+  if s.estado = 'autorizada' and s.kardex_id is not null then
+    insert into public.kardex_tanque(tanque_id, tipo, litros, fecha, usuario_id, anula_kardex_id, motivo)
+    values (s.tanque_id, 'salida_sin_factura', s.litros, now(), v_uid, s.kardex_id,
+            'Anulacion de la salida sin factura - ' || s.beneficiario_nombre || ' - ' || btrim(p_motivo));
   end if;
   update public.salida_sin_factura set estado='anulada', anulado_por=v_uid, anulado_en=now(), motivo_anulacion=btrim(p_motivo)
    where id = p_salida_id;

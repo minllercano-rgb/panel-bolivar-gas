@@ -71,3 +71,4 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
   - Caicara, granel, 10 L, donación, "Prueba operador" V-22222222 — **pendiente**, registrada desde la cuenta de planta para probar que un operador sí registra.
 - Líneas de kardex con tipo **salida_sin_factura**: 2 (las dos autorizadas). Se anulan con su reverso, no se borran.
 - No se creó ninguna venta, ni pago, ni documento fiscal con estas salidas (verificado: 0 ventas nuevas en el rango de la prueba).
+- Unare, granel, 5 L, pérdida autorizada, "Prueba anulacion" V-33333333 — registrada, **autorizada y anulada** para probar el reverso: el tanque bajó a 61.152,125 L y volvió a **61.157,125 L**.
