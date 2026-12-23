@@ -1,11 +1,15 @@
--- 3.24 · Rango autorizado de numeros de control
--- La imprenta autoriza un talonario por planta y por tipo de documento
--- (factura, nota de credito, nota de debito), con su prefijo y su rango.
--- El numero de documento y el de control se reservan en la MISMA transaccion,
--- asi las dos secuencias avanzan juntas y en el mismo orden. Al llegar al
--- final del rango la base rechaza la facturacion: no se puede emitir fuera
--- del rango autorizado.
+-- 3.24 · Rango autorizado de numeros de control (una sola serie para toda la empresa)
+-- La imprenta autoriza el talonario por RIF: un solo rango que comparten todas
+-- las plantas y todos los tipos de documento. El numero de documento y el de
+-- control se reservan en la MISMA transaccion, asi las dos secuencias avanzan
+-- juntas y en el mismo orden. Al llegar al final del rango la base rechaza la
+-- facturacion. El proveedor manda: si devuelve un control distinto del
+-- reservado, el contador se corrige a lo que el devolvio (trigger).
 
+-- g1
+alter table public.fiscal_serie alter column planta_id drop not null;
+
+-- m1
 alter table public.documento_fiscal add column if not exists control_reservado bigint;
 alter table public.documento_fiscal add column if not exists control_serie_id uuid references public.fiscal_serie(id);
 
@@ -36,17 +40,20 @@ begin
   return query select v_serie.siguiente, v_serie.id, coalesce(v_serie.numero_control_prefijo, '');
 end $f$;
 
-drop function if exists public.fn_fiscal_reservar_control(public.fiscal_ambiente, public.fiscal_tipo_documento);
+-- g2
 create or replace function public.fn_fiscal_reservar_control(
   p_ambiente public.fiscal_ambiente, p_tipo public.fiscal_tipo_documento, p_planta_id uuid)
 returns table(numero bigint, serie_id uuid, prefijo text)
 language plpgsql security definer set search_path to 'public','pg_temp' as $f$
 declare v_serie public.fiscal_serie;
 begin
+  -- Se prefiere la serie del tipo de documento; si no hay, sirve la serie
+  -- compartida del ambiente (una sola para facturas y notas, como el proveedor).
   select * into v_serie from public.fiscal_serie s
-   where s.ambiente = p_ambiente and s.tipo_documento = p_tipo
-     and (s.planta_id = p_planta_id or s.planta_id is null) and s.activo
-   order by (s.planta_id is not null) desc, s.creado_en desc limit 1
+   where s.ambiente = p_ambiente and s.activo
+     and (s.planta_id = p_planta_id or s.planta_id is null)
+   order by (s.tipo_documento = p_tipo) desc, (s.planta_id is not null) desc, s.creado_en desc
+   limit 1
    for update;
   if v_serie.id is null then return; end if;
   if v_serie.siguiente > v_serie.rango_hasta then
@@ -57,12 +64,14 @@ begin
   return query select v_serie.siguiente, v_serie.id, coalesce(v_serie.numero_control_prefijo, '');
 end $f$;
 
+-- wrap
 create or replace function public.fn_fiscal_reservar_control(p_ambiente public.fiscal_ambiente, p_tipo public.fiscal_tipo_documento)
 returns table(numero bigint, serie_id uuid, prefijo text)
 language sql security definer set search_path to 'public','pg_temp' as $f$
   select * from public.fn_fiscal_reservar_control(p_ambiente, p_tipo, null::uuid);
 $f$;
 
+-- m2
 create or replace view public.v_fiscal_series as
 select s.id, s.ambiente, s.tipo_documento::text as tipo_documento, s.serie,
        coalesce(s.numero_control_prefijo,'') as prefijo,
@@ -77,6 +86,7 @@ select s.id, s.ambiente, s.tipo_documento::text as tipo_documento, s.serie,
        s.activo
 from public.fiscal_serie s;
 
+-- m4
 create or replace function public.fn_fiscal_resultado(p_documento_id uuid, p_exito boolean, p_codigo text default null,
   p_mensaje text default null, p_numero_control text default null, p_respuesta jsonb default null)
 returns public.fiscal_estado language plpgsql security definer set search_path to 'public','pg_temp' as $function$
@@ -136,6 +146,29 @@ begin
   return v_estado;
 end; $function$;
 
+-- g3
+create or replace function public.tr_fiscal_control_corregir() returns trigger
+language plpgsql security definer set search_path to 'public','pg_temp' as $t$
+declare v_rec bigint;
+begin
+  if new.numero_control is not null and new.control_serie_id is not null
+     and (old.numero_control is distinct from new.numero_control) then
+    v_rec := nullif(regexp_replace(new.numero_control, '\D', '', 'g'), '')::bigint;
+    if v_rec is not null then
+      update public.fiscal_serie
+         set siguiente = greatest(siguiente, v_rec + 1)
+       where id = new.control_serie_id;
+    end if;
+  end if;
+  return new;
+end $t$;
+
+drop trigger if exists tr_fiscal_control_corregir on public.documento_fiscal;
+create trigger tr_fiscal_control_corregir
+  after update of numero_control on public.documento_fiscal
+  for each row execute function public.tr_fiscal_control_corregir();
+
+-- m5b
 create or replace function public.fn_fiscal_encolar(p_venta_id uuid, p_tipo public.fiscal_tipo_documento default 'factura')
 returns uuid language plpgsql security definer set search_path to 'public','pg_temp' as $function$
 declare
@@ -164,3 +197,8 @@ begin
   values (v_id, 0, 'encolar', 'ok', 'Documento encolado con el numero ' || v_numero);
   return v_id;
 end; $function$;
+
+-- g4
+insert into public.fiscal_serie(ambiente, planta_id, tipo_documento, serie, rango_desde, rango_hasta, siguiente, numero_control_prefijo, activo)
+select 'prueba', null, 'factura', 'GLOBAL', 1, 10000, 19, '00-', true
+where not exists (select 1 from public.fiscal_serie where serie = 'GLOBAL');

@@ -82,3 +82,9 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 - Puntos de cobro de prueba en Unare: **ADM / Administración** y **COM / Comercio** (activos), y **PRB2 / Prueba admin planta** (inactivo, no borrado). Se pueden renombrar o desactivar desde Plantas y tanques.
 - A Lisset Rodriguez le quedó asignado el punto **ADM** de Unare al probar la asignación; se cambia en Usuarios → Módulos.
 - Puntos **ATN / Atención al ciudadano** creados al probar permisos: uno en Unare (por el administrador de planta) y otro en Caicara (por el Master). Quedan activos; renombrar o desactivar desde Plantas y tanques.
+
+## 23/12/2026 · Números de control
+- Los controles **00-00000001 a 00-00000009 no están en la base** y no son un error: se quemaron en los dos blanqueos del 22/12. El rango autorizado por el proveedor es **00-00000001 a 00-00010000**, uno solo para toda la empresa y para todos los tipos de documento. Por eso el contador sigue en 19 y no se reinicia.
+- Serie **GLOBAL** en `fiscal_serie`: prefijo 00-, rango 1 a 10000, siguiente 19, activa, sin planta (es de toda la empresa). Es la que manda para el aviso y el bloqueo.
+- Serie de prueba **PRUEBA-RANGO** (rango 1 a 3): quedó **inactiva**; sirvió para probar el bloqueo al agotarse.
+- Se creó y borró un documento fiscal de prueba (número 999999) para verificar que el contador se corrige solo cuando el proveedor devuelve otro control. El contador quedó devuelto a 19.
