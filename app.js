@@ -2314,6 +2314,7 @@ async function cargarCaja() {
     // Solo las autorizadas: son las que ya salieron del tanque. Una pendiente
     // todavia no movio gas, asi que no explica nada del nivel del dia.
     const salidasP = (estado.caja.salidas || []).filter(x => x.planta_id === p.id && x.estado === 'autorizada');
+    const salidasPend = (estado.caja.salidas || []).filter(x => x.planta_id === p.id && x.estado === 'pendiente').length;
     const salidasLitros = salidasP.reduce((s, x) => s + Number(x.litros || 0), 0);
     const salidasCil = salidasP.reduce((s, x) => s + Number(x.cilindros || 0), 0);
     const salidasMotivos = Array.from(new Set(salidasP.map(x => x.motivo_nombre))).join(', ');
@@ -2352,6 +2353,7 @@ async function cargarCaja() {
       <div class="tanque-sub">Contado: Bs ${fmtNum(contadoVes, 2)}</div>
       ${retenidoVes > 0 ? `<div class="tanque-sub">IVA retenido por clientes: Bs ${fmtNum(retenidoVes, 2)} (no entra a caja)</div>` : ''}
       ${salidasLitros > 0 ? `<div class="tanque-sub">Salidas sin factura: ${fmtNum(salidasLitros, 3)} L${salidasCil > 0 ? ` · ${fmtNum(salidasCil, 0)} cilindro(s)` : ''} (${escapar(salidasMotivos)})</div>` : ''}
+      ${salidasPend > 0 ? `<div class="tanque-sub" style="font-weight:600">${salidasPend} salida(s) pendiente(s) de autorizar (no cuentan todavía)</div>` : ''}
       <div class="tanque-sub">Apertura: Bs ${fmtNum(ap ? ap.monto_inicial_ves : 0, 2)}</div>
       ${ci ? `<div class="tanque-sub">Esperado Bs ${fmtNum(ci.total_efectivo_esperado_ves, 2)} · contado Bs ${fmtNum(ci.total_efectivo_contado_ves, 2)}</div>
               <div class="tanque-sub">Diferencia Bs ${fmtNum(ci.diferencia_ves, 2)}</div>
@@ -4706,8 +4708,15 @@ async function cargarSalidas() {
         const detalle = f.tipo === 'cilindro'
           ? `${fmtNum(f.cilindros, 0)} cilindro(s) ${escapar(f.calibre || '')} · ${fmtNum(f.litros, 3)} L`
           : `${fmtNum(f.litros, 3)} L a granel`;
+        // Una pendiente muestra cuanto lleva esperando: se ven las que se acumulan.
+        let espera = '';
+        if (f.estado === 'pendiente') {
+          const dias = Math.floor((Date.now() - new Date(f.fecha).getTime()) / 86400000);
+          const horas = Math.floor(((Date.now() - new Date(f.fecha).getTime()) % 86400000) / 3600000);
+          espera = dias >= 1 ? `${dias} día(s) esperando` : `${horas} hora(s) esperando`;
+        }
         const badge = f.estado === 'autorizada' ? '<span class="badge ok">Autorizada</span>'
-          : f.estado === 'pendiente' ? '<span class="badge neutral">Pendiente</span>'
+          : f.estado === 'pendiente' ? `<span class="badge warn">Pendiente</span><br><small>${espera}</small>`
           : '<span class="badge off">Anulada</span>';
         const motivoBase = MOTIVO_SALIDA[f.motivo] || f.motivo;
         const motivo = f.motivo === 'otro' && f.motivo_detalle
