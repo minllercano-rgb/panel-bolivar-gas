@@ -4997,6 +4997,9 @@ function aplicarMenu() {
 async function cargarPuntosCobro() {
   const cont = $('#panel-puntos-cobro');
   if (!cont) return;
+  // Los puntos de cobro los maneja solo el administrador general (o el Master).
+  if (!estado.esAdmin) { cont.hidden = true; cont.innerHTML = ''; return; }
+  cont.hidden = false;
   const { data, error } = await sb.from('punto_cobro')
     .select('id, planta_id, codigo, nombre, activo, planta:planta_id(nombre)')
     .order('codigo');
@@ -5005,7 +5008,7 @@ async function cargarPuntosCobro() {
     return;
   }
   const filas = data || [];
-  const puede = estado.esAdmin || estado.roles.some(r => ['administrador_planta', 'administrador_general'].includes(r.codigo));
+  const puede = estado.esAdmin;
   cont.innerHTML = `<div class="kardex-head">
       <div><h2>Puntos de cobro</h2>
       <p class="ayuda">Las oficinas donde se cobra en cada planta: administración, comercio, oficina comunal, atención al ciudadano. Cada cobro queda en su punto y cada caja se abre por punto.</p></div>
