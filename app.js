@@ -2311,7 +2311,9 @@ async function cargarCaja() {
     const contadoVes = ventasP.filter(v => v.condicion_pago === 'contado')
       .reduce((s, v) => s + Number(v.monto_ves || 0), 0);
     const retenidoVes = ventasP.reduce((s, v) => s + Number(v.retencion_iva_ves || 0), 0);
-    const salidasP = (estado.caja.salidas || []).filter(x => x.planta_id === p.id && x.estado !== 'anulada');
+    // Solo las autorizadas: son las que ya salieron del tanque. Una pendiente
+    // todavia no movio gas, asi que no explica nada del nivel del dia.
+    const salidasP = (estado.caja.salidas || []).filter(x => x.planta_id === p.id && x.estado === 'autorizada');
     const salidasLitros = salidasP.reduce((s, x) => s + Number(x.litros || 0), 0);
     const salidasCil = salidasP.reduce((s, x) => s + Number(x.cilindros || 0), 0);
     const salidasMotivos = Array.from(new Set(salidasP.map(x => x.motivo_nombre))).join(', ');
@@ -2853,7 +2855,8 @@ async function cargarReporte(clave) {
       + ` · ${t.despachos} línea(s) de despacho`;
   }
   if (r.salidas) {
-    const vivas = filas.filter(f => f.estado !== 'anulada');
+    // Los totales por motivo cuentan lo que ya salio del tanque (autorizadas).
+    const vivas = filas.filter(f => f.estado === 'autorizada');
     const porMotivo = new Map();
     vivas.forEach(f => {
       const k = f.motivo_nombre || f.motivo || 'Sin motivo';
@@ -2866,7 +2869,9 @@ async function cargarReporte(clave) {
     totalesExtra = Array.from(porMotivo.entries()).map(([k, v]) =>
       `${k}: ${fmtNum(v.litros, 3)} L${v.cilindros > 0 ? ` · ${fmtNum(v.cilindros, 0)} cilindro(s)` : ''} (${v.n})`
     ).join(' · ');
-    const anuladas = filas.length - vivas.length;
+    const pendientes = filas.filter(f => f.estado === 'pendiente').length;
+    const anuladas = filas.filter(f => f.estado === 'anulada').length;
+    if (pendientes > 0) totalesExtra += ` · ${pendientes} pendiente(s) de autorizar (no cuentan)`;
     if (anuladas > 0) totalesExtra += ` · ${anuladas} anulada(s) no cuentan`;
   }
   if (r.rubros) {

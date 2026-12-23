@@ -287,3 +287,8 @@ begin
    where id = p_salida_id;
   return v_kardex;
 end $f$;
+
+-- La vista respeta la RLS de la tabla base y se le da lectura a los usuarios
+-- con sesión (la política de la tabla filtra por planta).
+alter view public.v_salidas_sin_factura set (security_invoker = true);
+grant select on public.v_salidas_sin_factura to authenticated;
