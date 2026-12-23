@@ -2311,8 +2311,12 @@ async function cargarCaja() {
     let clase = 'neutral';
     if (ap && !ci) { estadoTxt = 'Abierta'; clase = 'solo'; }
     if (ci) {
-      estadoTxt = ci.estado === 'cerrado' ? 'Cerrada' : 'Cerrada con diferencia';
-      clase = ci.estado === 'cerrado' ? '' : 'off';
+      // Un cierre reabierto sin diferencia no es un cierre con diferencia:
+      // el día está abierto y se puede volver a cerrar.
+      const dif = Number(ci.diferencia_ves || 0);
+      if (ci.estado === 'cerrado') { estadoTxt = 'Cerrada'; clase = ''; }
+      else if (dif === 0) { estadoTxt = 'Abierta'; clase = 'solo'; }
+      else { estadoTxt = 'Cerrada con diferencia'; clase = 'off'; }
     }
 
     const acciones = [];
