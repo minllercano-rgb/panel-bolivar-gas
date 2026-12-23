@@ -81,3 +81,4 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 - Rol **presidencia** borrado (no tenía usuarios).
 - Puntos de cobro de prueba en Unare: **ADM / Administración** y **COM / Comercio** (activos), y **PRB2 / Prueba admin planta** (inactivo, no borrado). Se pueden renombrar o desactivar desde Plantas y tanques.
 - A Lisset Rodriguez le quedó asignado el punto **ADM** de Unare al probar la asignación; se cambia en Usuarios → Módulos.
+- Puntos **ATN / Atención al ciudadano** creados al probar permisos: uno en Unare (por el administrador de planta) y otro en Caicara (por el Master). Quedan activos; renombrar o desactivar desde Plantas y tanques.

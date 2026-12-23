@@ -1,9 +1,9 @@
 -- 3.23 · Puntos de cobro por planta
 -- Cada planta tiene sus oficinas (administracion, comercio, oficina comunal,
--- atencion al ciudadano). El punto dice donde entro la plata: el pago lo
--- guarda como copia y la caja se abre por punto. La numeracion fiscal no
--- cambia: sigue siendo una sola por RIF.
--- Solo el administrador general (o el Master) crea puntos y los asigna.
+-- atencion al ciudadano). El punto dice donde entro la plata.
+-- El administrador de planta crea y edita los puntos de SU planta; el
+-- administrador general y el Master, los de cualquier planta. Asignar que
+-- recaudador cobra donde queda solo en manos del administrador general.
 
 create table if not exists public.punto_cobro (
   id uuid primary key default gen_random_uuid(),
@@ -102,12 +102,15 @@ $f$;
 create or replace function public.fn_punto_cobro_guardar(
   p_planta_id uuid, p_codigo text, p_nombre text, p_id uuid default null, p_activo boolean default true
 ) returns uuid language plpgsql security definer set search_path to 'public','pg_temp' as $f$
-declare v_uid uuid; v_id uuid;
+declare v_uid uuid; v_id uuid; v_planta uuid;
 begin
   v_uid := auth.uid();
   if v_uid is null then raise exception 'Sesion no valida' using errcode='42501'; end if;
-  if coalesce(public.fn_rango_usuario(v_uid),0) < 80 then
-    raise exception 'Solo el administrador general maneja los puntos de cobro' using errcode='42501';
+  if coalesce(public.fn_rango_usuario(v_uid),0) < 60 then
+    raise exception 'Solo un administrador maneja los puntos de cobro' using errcode='42501';
+  end if;
+  if not public.fn_puede_operar_planta(p_planta_id) then
+    raise exception 'No puedes manejar puntos de cobro de otra planta' using errcode='42501';
   end if;
   if length(btrim(coalesce(p_nombre,''))) < 3 then raise exception 'El punto necesita un nombre' using errcode='23514'; end if;
   if length(btrim(coalesce(p_codigo,''))) < 2 then raise exception 'El punto necesita un codigo' using errcode='23514'; end if;
@@ -115,26 +118,11 @@ begin
     insert into public.punto_cobro(planta_id, codigo, nombre, activo)
     values (p_planta_id, upper(btrim(p_codigo)), btrim(p_nombre), coalesce(p_activo,true)) returning id into v_id;
   else
+    select planta_id into v_planta from public.punto_cobro where id = p_id;
+    if v_planta is null then raise exception 'El punto no existe' using errcode='P0002'; end if;
+    if v_planta <> p_planta_id then raise exception 'El punto es de otra planta' using errcode='23514'; end if;
     update public.punto_cobro set codigo = upper(btrim(p_codigo)), nombre = btrim(p_nombre), activo = coalesce(p_activo,true)
-     where id = p_id and planta_id = p_planta_id returning id into v_id;
-    if v_id is null then raise exception 'El punto no existe en esa planta' using errcode='P0002'; end if;
+     where id = p_id returning id into v_id;
   end if;
   return v_id;
-end $f$;
-
-create or replace function public.fn_puntos_asignar(p_usuario_id uuid, p_puntos uuid[]) returns void
-language plpgsql security definer set search_path to 'public','pg_temp' as $f$
-declare v_uid uuid; v_rango int; v_objetivo int;
-begin
-  v_uid := auth.uid();
-  if v_uid is null then raise exception 'Sesion no valida' using errcode='42501'; end if;
-  if v_uid = p_usuario_id then raise exception 'Nadie cambia sus propios puntos' using errcode='42501'; end if;
-  v_rango := coalesce(public.fn_rango_usuario(v_uid),0);
-  v_objetivo := coalesce(public.fn_rango_usuario(p_usuario_id),0);
-  if v_rango < 80 then raise exception 'Solo el administrador general asigna puntos de cobro' using errcode='42501'; end if;
-  if v_objetivo >= v_rango then raise exception 'No puedes cambiar los puntos de alguien de tu mismo rango o mayor' using errcode='42501'; end if;
-  delete from public.usuario_punto_cobro where usuario_id = p_usuario_id;
-  insert into public.usuario_punto_cobro(usuario_id, punto_cobro_id)
-  select p_usuario_id, p.id from unnest(coalesce(p_puntos, array[]::uuid[])) as p(id)
-  on conflict do nothing;
 end $f$;
