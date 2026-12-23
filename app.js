@@ -2569,9 +2569,9 @@ const REPORTES = {
       ['motivo_nombre', 'Motivo'], ['motivo_detalle', 'Detalle'],
       ['beneficiario_nombre', 'Beneficiario'], ['beneficiario_documento', 'Cédula / RIF'],
       ['cilindros', 'Cilindros', 'entero'], ['litros', 'Litros', 'litros'],
-      ['estado', 'Estado'], ['autorizado_por', 'Autorizó']
+      ['estado', 'Estado', 'estado'], ['autorizado_por', 'Autorizó']
     ],
-    sumas: ['litros', 'cilindros'],
+    sumas: [],
     salidas: true
   },
   cxc: {
@@ -2824,6 +2824,7 @@ async function cargarReporte(clave) {
     if (tipo === 'num') return fmtNum(v, 3);
     if (tipo === 'entero') return fmtNum(v, 0);
     if (tipo === 'movimiento') return escapar(TIPO_MOVIMIENTO[v] || String(v));
+    if (tipo === 'estado') return escapar(String(v).charAt(0).toUpperCase() + String(v).slice(1));
     if (tipo === 'litros') return '<span class="nw">' + fmtNum(v, 3) + ' L</span>';
     if (tipo === 'pct') return '<span class="nw">' + fmtNum(v, 2) + ' %</span>';
     if (tipo === 'dias') return Number(v) > 0 ? fmtNum(v, 0) : '—';
@@ -2844,6 +2845,7 @@ async function cargarReporte(clave) {
     if (tipo === 'litros') valor = fmtNum(t, 3) + ' L';
     else if (tipo === 'money') valor = '$ ' + fmtNum(t, 2);
     else if (tipo === 'money2') valor = 'Bs ' + fmtNum(t, 2);
+    else if (tipo === 'entero') valor = fmtNum(t, 0);
     else valor = k.includes('ves') ? 'Bs ' + fmtNum(t, 2) : fmtNum(t, 2);
     return `${col ? col[1] : k}: ${valor}`;
   }).join(' · ');
@@ -2866,7 +2868,11 @@ async function cargarReporte(clave) {
       prev.n += 1;
       porMotivo.set(k, prev);
     });
-    totalesExtra = Array.from(porMotivo.entries()).map(([k, v]) =>
+    const totalLitros = vivas.reduce((t, f) => t + Number(f.litros || 0), 0);
+    const totalCil = vivas.reduce((t, f) => t + Number(f.cilindros || 0), 0);
+    totalesExtra = `Autorizado: ${fmtNum(totalLitros, 3)} L`
+      + (totalCil > 0 ? ` · ${fmtNum(totalCil, 0)} cilindro(s)` : '')
+      + ' — ' + Array.from(porMotivo.entries()).map(([k, v]) =>
       `${k}: ${fmtNum(v.litros, 3)} L${v.cilindros > 0 ? ` · ${fmtNum(v.cilindros, 0)} cilindro(s)` : ''} (${v.n})`
     ).join(' · ');
     const pendientes = filas.filter(f => f.estado === 'pendiente').length;
