@@ -2015,9 +2015,10 @@ async function abrirComprobante(ventaId) {
     <div class="comp">
       ${cabecera}
       <div class="comp-head">
-        <div>
+        <div class="comp-datos">
           <div class="comp-emisor">${escapar(empresa.nombre || 'Bolívar Gas')}</div>
           <div class="comp-linea">RIF: ${escapar(empresa.rif || 'pendiente')}</div>
+          <div class="comp-linea comp-direccion"><strong>Domicilio fiscal:</strong> ${escapar(empresa.direccion || 'pendiente')}</div>
           <div class="comp-linea">${escapar(v.planta ? v.planta.nombre : '')}${v.planta && v.planta.direccion ? ' · ' + escapar(v.planta.direccion) : ''}</div>
           <div class="comp-linea">Tel: ${escapar(empresa.telefono || (v.planta ? v.planta.telefono : '') || 'pendiente')}</div>
         </div>
@@ -2070,7 +2071,7 @@ async function abrirComprobante(ventaId) {
       <div class="comp-tasa">Tasa de Cambio B.C.V. a la fecha de emisión: Bs. ${fmtNum(tasa, 4)}</div>
       <p class="comp-leyenda">${escapar(leyendaMoneda)}</p>
       ${esFiscal && autorizacionImprenta ? `<div class="comp-autorizacion">${escapar(autorizacionImprenta)}</div>` : ''}
-      <div class="comp-pie">${escapar(empresa.nombre || 'Bolívar Gas')} · RIF: ${escapar(empresa.rif || 'pendiente')} · ${escapar(v.planta ? v.planta.nombre : '')}</div>
+      <div class="comp-pie">${escapar(empresa.nombre || 'Bolívar Gas')} · RIF: ${escapar(empresa.rif || 'pendiente')} · ${escapar(empresa.direccion || '')}${empresa.direccion ? ' · ' : ''}${escapar(v.planta ? v.planta.nombre : '')}</div>
     </div>`;
 }
 
