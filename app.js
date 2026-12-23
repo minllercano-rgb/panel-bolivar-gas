@@ -537,7 +537,7 @@ async function cargarPlantas() {
         <span class="badge neutral">${pct.toFixed(0)}%</span>
       </div>
       <div class="tanque-nivel">${fmtNum(t.nivel_litros, 0)} <span>L</span></div>
-      <div class="tanque-sub">${fmtNum(t.nivel_galones, 0)} gal · capacidad ${fmtNum(t.capacidad_litros, 0)} L</div>
+      <div class="tanque-sub">${fmtNum(t.nivel_galones, 0)} gal · capacidad ${fmtNum(t.capacidad_galones, 0)} gal (${fmtNum(t.capacidad_litros, 1)} L)</div>
       <div class="barra"><div style="width:${Math.max(0, Math.min(100, pct))}%"></div></div>
       <button class="btn btn-outline btn-sm tanque-btn" data-planta="${t.planta_id}" data-nombre="${escapar(t.planta)}">Ver kardex</button>
     </div>`;
