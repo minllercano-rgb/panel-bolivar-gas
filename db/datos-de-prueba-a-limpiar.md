@@ -48,3 +48,12 @@ Los números de control del 12 en adelante no se anotaron uno por uno.
 - Documentos fiscales emitidos al demo del proveedor: facturas 15 y 16 (control 00-00000011 y el siguiente).
 - Gas consumido del tanque de Angostura: 106,500 L (3 recargas de 18 kg).
 - Cambio de capacidad de tanques (pedido del usuario): los cuatro pasaron de 13.210,040 gal / 50.000 L a **19.500 gal / 73.807,5 L**.
+
+### Anulación (23/12, a pedido del usuario: "elimínalas")
+No se borró nada: las dos ventas se anularon por la vía normal, con nota de crédito por el total, emitida en el proveedor.
+- Venta ANGOSTURA-2026-004831 → factura **N° 15 / control 00-00000011**; nota de crédito **N° 17 / control 00-00000012**. Venta **anulada**.
+- Venta ANGOSTURA-2026-004832 → factura **N° 16 / control 00-00000010**; nota de crédito **N° 18 / control 00-00000013**. Venta **anulada**.
+- Pagos anulados (Bs 24.499,84 y Bs 12.249,92), retenciones anuladas (USD 4,14 y 2,07), cuenta por cobrar anulada.
+- Tanque de Angostura: volvió a **66.332,125 L** (recuperó los 106,5 L).
+- Caja de Angostura del 23/12: cierre recalculado en cero y **reabierto** (estado abierto, día usable; `fn_dia_cerrado` = false).
+- Sigue quedando como dato de prueba: el cliente **CL-GEN-002 PRUEBA RETENCION CA** (RIF J-99999999-9) y los pedidos 004897/004898 (quedaron facturados, sus ventas anuladas).
