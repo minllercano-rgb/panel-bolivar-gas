@@ -75,3 +75,9 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 
 ### Pendiente de prueba (no está hecho)
 - **Salida en cilindros de punta a punta.** Hoy no hay ningún envase en planta, así que el candado rechaza correctamente pero el camino completo (descontar los cilindros del conteo y bajar el gas) no se pudo recorrer. Probarlo cuando haya envases en planta.
+
+## 23/12/2026 · Módulos y puntos de cobro
+- **usuario_modulo** cargado por rol para los 7 usuarios (master y administrador general 16 módulos; administrador de planta 13; usuario de planta 11; gerencia 16 en solo lectura).
+- Rol **presidencia** borrado (no tenía usuarios).
+- Puntos de cobro de prueba en Unare: **ADM / Administración** y **COM / Comercio** (activos), y **PRB2 / Prueba admin planta** (inactivo, no borrado). Se pueden renombrar o desactivar desde Plantas y tanques.
+- A Lisset Rodriguez le quedó asignado el punto **ADM** de Unare al probar la asignación; se cambia en Usuarios → Módulos.
