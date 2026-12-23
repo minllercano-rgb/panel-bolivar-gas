@@ -4716,7 +4716,7 @@ async function cargarSalidas() {
           espera = dias >= 1 ? `${dias} día(s) esperando` : `${horas} hora(s) esperando`;
         }
         const badge = f.estado === 'autorizada' ? '<span class="badge ok">Autorizada</span>'
-          : f.estado === 'pendiente' ? `<span class="badge warn">Pendiente</span><br><small>${espera}</small>`
+          : f.estado === 'pendiente' ? `<span class="badge neutral" style="background:#fef3c7;color:#92400e">Pendiente</span><br><small>${espera}</small>`
           : '<span class="badge off">Anulada</span>';
         const motivoBase = MOTIVO_SALIDA[f.motivo] || f.motivo;
         const motivo = f.motivo === 'otro' && f.motivo_detalle
