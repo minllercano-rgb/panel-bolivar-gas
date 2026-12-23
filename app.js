@@ -20,7 +20,8 @@ const estado = {
   vista: 'usuarios',
   usuarios: [],
   catalogoRoles: [],
-  plantas: []
+  plantas: [],
+  modulos: []
 };
 
 /* ---------------------------------------------------------------- utilidades */
@@ -203,6 +204,10 @@ async function entrarAlPanel(sesion) {
     : 'Sin rol asignado';
 
   await cargarCatalogos();
+  try {
+    const { data: mods } = await sb.rpc('fn_mis_modulos');
+    estado.modulos = Array.isArray(mods) ? mods : [];
+  } catch (e) { estado.modulos = []; }
   conectarAccionesFijas();
   const despPrestador = $('#desp-prestador');
   if (despPrestador) despPrestador.addEventListener('change', actualizarChoferesCamion);
@@ -257,6 +262,7 @@ async function cargarCatalogos() {
 /* -------------------------------------------------------------------- vistas */
 
 function pintarVista() {
+  aplicarMenu();
   if (estado.vista === 'usuarios') pintarUsuarios();
   else if (estado.vista === 'plantas') pintarPlantas();
   else if (estado.vista === 'cisternas') pintarCisternas();
@@ -353,7 +359,8 @@ function pintarTablaUsuarios() {
     const accion = estado.esAdmin
       ? (esUnoMismo && u.activo
           ? `<button class="btn btn-sm btn-outline" disabled title="No puedes desactivar tu propia cuenta">Tu cuenta</button>`
-          : `<button class="btn btn-sm ${u.activo ? 'btn-danger' : 'btn-outline'}" data-accion="${u.activo ? 'desactivar' : 'activar'}" data-id="${u.id}">
+          : `<button class="btn btn-sm btn-outline" data-modulos="${u.id}" data-nombre="${escapar(u.nombre)}">Módulos</button>
+             <button class="btn btn-sm ${u.activo ? 'btn-danger' : 'btn-outline'}" data-accion="${u.activo ? 'desactivar' : 'activar'}" data-id="${u.id}">
                ${u.activo ? 'Desactivar' : 'Activar'}
              </button>`)
       : '';
@@ -384,6 +391,9 @@ function pintarTablaUsuarios() {
 
   cont.querySelectorAll('button[data-accion]').forEach(b => {
     b.addEventListener('click', () => cambiarEstado(b.dataset.id, b.dataset.accion === 'activar'));
+  });
+  cont.querySelectorAll('button[data-modulos]').forEach(b => {
+    b.addEventListener('click', () => abrirDlgModulos(b.dataset.modulos, b.dataset.nombre));
   });
 }
 
@@ -444,8 +454,12 @@ function pintarPlantas() {
     </div>
     <div class="card" id="panel-kardex" style="margin-top:18px">
       <div class="skel">Cargando kardex…</div>
+    </div>
+    <div class="card" id="panel-puntos-cobro" style="margin-top:18px">
+      <div class="skel">Cargando puntos de cobro…</div>
     </div>`;
   cargarPlantas();
+  cargarPuntosCobro();
 }
 
 /* El punto de cada planta se usa para asignar clientes por cercanía.
@@ -4909,5 +4923,235 @@ function abrirDlgSalida() {
     dlg.remove();
     toast('Salida registrada. Falta que un administrador la autorice.');
     cargarSalidas();
+  });
+}
+
+/* ---------------------------------------------- módulos y puntos de cobro
+   El menú se arma con los módulos del usuario (fn_mis_modulos). Un operador de
+   planta no ve Usuarios ni Tarifas, y sin el módulo "anulaciones" no aparece
+   nada de anular ventas ni notas. El candado de verdad está en la base. */
+
+const MODULO_DE_VISTA = {
+  usuarios: 'usuarios',
+  plantas: 'plantas',
+  salidas: 'salidas',
+  cisternas: 'cisternas',
+  tarifas: 'tarifas',
+  clientes: 'clientes',
+  pedidos: 'pedidos',
+  choferes: 'choferes',
+  despachos: 'despachos',
+  ventas: 'ventas',
+  fiscal: 'fiscal',
+  avisos: 'cobros',
+  cobros: 'cobros',
+  caja: 'caja',
+  rendiciones: 'rendiciones',
+  reportes: 'reportes'
+};
+
+const NOMBRE_MODULO = {
+  usuarios: 'Usuarios',
+  plantas: 'Plantas y tanques',
+  salidas: 'Salidas sin factura',
+  cisternas: 'Cisternas',
+  tarifas: 'Tarifas',
+  clientes: 'Clientes',
+  pedidos: 'Pedidos',
+  choferes: 'Choferes',
+  despachos: 'Despachos',
+  ventas: 'Ventas',
+  fiscal: 'Documentos fiscales',
+  cobros: 'Cobros',
+  caja: 'Caja',
+  rendiciones: 'Rendiciones',
+  reportes: 'Reportes',
+  anulaciones: 'Anular ventas y notas de crédito o débito'
+};
+
+function tieneModulo(mod) {
+  if (estado.esAdmin) return true;
+  return (estado.modulos || []).includes(mod);
+}
+
+function aplicarMenu() {
+  document.querySelectorAll('.nav-item[data-vista]').forEach(b => {
+    const mod = MODULO_DE_VISTA[b.dataset.vista];
+    b.hidden = mod ? !tieneModulo(mod) : false;
+  });
+  // Si la vista actual quedó oculta, se abre la primera que sí puede ver.
+  const actual = document.querySelector(`.nav-item[data-vista="${estado.vista}"]`);
+  if (actual && actual.hidden) {
+    const primera = [...document.querySelectorAll('.nav-item[data-vista]')].find(b => !b.hidden);
+    if (primera) {
+      estado.vista = primera.dataset.vista;
+      document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active'));
+      primera.classList.add('active');
+      pintarVista();
+    }
+  }
+}
+
+/* Puntos de cobro: cada planta tiene sus oficinas y cada una cobra por separado. */
+
+async function cargarPuntosCobro() {
+  const cont = $('#panel-puntos-cobro');
+  if (!cont) return;
+  const { data, error } = await sb.from('punto_cobro')
+    .select('id, planta_id, codigo, nombre, activo, planta:planta_id(nombre)')
+    .order('codigo');
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar los puntos de cobro.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  const filas = data || [];
+  const puede = estado.esAdmin || estado.roles.some(r => ['administrador_planta', 'administrador_general'].includes(r.codigo));
+  cont.innerHTML = `<div class="kardex-head">
+      <div><h2>Puntos de cobro</h2>
+      <p class="ayuda">Las oficinas donde se cobra en cada planta: administración, comercio, oficina comunal, atención al ciudadano. Cada cobro queda en su punto y cada caja se abre por punto.</p></div>
+      ${puede ? '<button class="btn btn-primary btn-sm" id="btn-nuevo-punto">Nuevo punto</button>' : ''}
+    </div>
+    ${filas.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>Planta</th><th>Código</th><th>Punto</th><th>Activo</th><th></th></tr></thead>
+      <tbody>${filas.map(p => `<tr data-punto="${p.id}">
+        <td data-label="Planta">${escapar(p.planta ? p.planta.nombre : '')}</td>
+        <td data-label="Código"><input class="inp-punto" data-campo="codigo" value="${escapar(p.codigo)}"></td>
+        <td data-label="Punto"><input class="inp-punto" data-campo="nombre" value="${escapar(p.nombre)}"></td>
+        <td data-label="Activo"><input type="checkbox" data-campo="activo"${p.activo ? ' checked' : ''}></td>
+        <td>${puede ? '<button class="btn btn-outline btn-sm" data-guardar-punto>Guardar</button>' : ''}</td>
+      </tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty">Todavía no hay puntos de cobro. Crea el primero.</div>'}`;
+
+  const btnNuevo = $('#btn-nuevo-punto');
+  if (btnNuevo) btnNuevo.addEventListener('click', abrirDlgPunto);
+
+  cont.querySelectorAll('[data-guardar-punto]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const fila = btn.closest('tr[data-punto]');
+      const punto = filas.find(p => p.id === fila.dataset.punto);
+      btn.disabled = true; btn.textContent = 'Guardando…';
+      const { error: err } = await sb.rpc('fn_punto_cobro_guardar', {
+        p_planta_id: punto.planta_id,
+        p_codigo: fila.querySelector('[data-campo="codigo"]').value.trim(),
+        p_nombre: fila.querySelector('[data-campo="nombre"]').value.trim(),
+        p_id: punto.id,
+        p_activo: fila.querySelector('[data-campo="activo"]').checked
+      });
+      btn.disabled = false; btn.textContent = 'Guardar';
+      if (err) { toast(traducirError(err), 'err'); return; }
+      toast('Punto de cobro guardado.');
+      cargarPuntosCobro();
+    });
+  });
+}
+
+function abrirDlgPunto() {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'modal';
+  dlg.innerHTML = `
+    <form method="dialog" class="modal-card">
+      <header class="modal-head">
+        <h2>Nuevo punto de cobro</h2>
+        <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+      </header>
+      <div class="modal-body">
+        <label for="pc-planta">Planta</label>
+        <select id="pc-planta">${(estado.plantas || []).map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('')}</select>
+        <label for="pc-codigo">Código</label>
+        <input id="pc-codigo" type="text" maxlength="12" placeholder="ADM, COM, COMU, ATN">
+        <label for="pc-nombre">Nombre del punto</label>
+        <input id="pc-nombre" type="text" maxlength="80" placeholder="Administración, Comercio, Oficina comunal, Atención al ciudadano">
+        <p id="pc-error" class="error" role="alert" hidden></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-cerrar>Cancelar</button>
+        <button type="button" class="btn btn-primary" id="pc-guardar">Guardar punto</button>
+      </div>
+    </form>`;
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  dlg.querySelector('[data-cerrar]').addEventListener('click', () => dlg.remove());
+  dlg.querySelector('#pc-guardar').addEventListener('click', async () => {
+    const btn = dlg.querySelector('#pc-guardar');
+    const err = dlg.querySelector('#pc-error');
+    err.hidden = true;
+    const codigo = dlg.querySelector('#pc-codigo').value.trim();
+    const nombre = dlg.querySelector('#pc-nombre').value.trim();
+    if (codigo.length < 2) { err.textContent = 'Falta el código.'; err.hidden = false; return; }
+    if (nombre.length < 3) { err.textContent = 'Falta el nombre del punto.'; err.hidden = false; return; }
+    btn.disabled = true; btn.textContent = 'Guardando…';
+    const { error } = await sb.rpc('fn_punto_cobro_guardar', {
+      p_planta_id: dlg.querySelector('#pc-planta').value,
+      p_codigo: codigo, p_nombre: nombre
+    });
+    btn.disabled = false; btn.textContent = 'Guardar punto';
+    if (error) { err.textContent = traducirError(error); err.hidden = false; return; }
+    dlg.remove();
+    toast('Punto de cobro creado.');
+    cargarPuntosCobro();
+  });
+}
+
+/* Módulos y puntos de un usuario: sólo el administrador general los reparte. */
+
+async function abrirDlgModulos(usuarioId, nombre) {
+  const [{ data: actuales }, { data: puntos }, { data: asignados }] = await Promise.all([
+    sb.rpc('fn_usuario_modulos', { p_usuario_id: usuarioId }),
+    sb.from('punto_cobro').select('id, nombre, codigo, planta:planta_id(nombre)').eq('activo', true).order('codigo'),
+    sb.from('usuario_punto_cobro').select('punto_cobro_id').eq('usuario_id', usuarioId)
+  ]);
+  const tiene = new Set(actuales || []);
+  const marcados = new Set((asignados || []).map(x => x.punto_cobro_id));
+
+  const dlg = document.createElement('dialog');
+  dlg.className = 'modal';
+  dlg.innerHTML = `
+    <form method="dialog" class="modal-card">
+      <header class="modal-head">
+        <h2>Módulos de ${escapar(nombre)}</h2>
+        <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+      </header>
+      <div class="modal-body">
+        <p class="hint">Lo que no esté marcado no aparece en su menú, y la base también lo rechaza.</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 14px">
+          ${Object.entries(NOMBRE_MODULO).map(([k, v]) => `
+            <label style="display:flex;gap:8px;align-items:center;font-weight:400">
+              <input type="checkbox" data-modulo="${k}"${tiene.has(k) ? ' checked' : ''}> ${v}
+            </label>`).join('')}
+        </div>
+        <h3 style="margin:18px 0 6px;font-size:15px">Puntos de cobro</h3>
+        <p class="hint" style="margin:0 0 8px">Dónde puede abrir caja y cobrar. Sin puntos, no puede cobrar.</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 14px">
+          ${(puntos || []).length ? (puntos || []).map(p => `
+            <label style="display:flex;gap:8px;align-items:center;font-weight:400">
+              <input type="checkbox" data-punto="${p.id}"${marcados.has(p.id) ? ' checked' : ''}>
+              ${escapar((p.planta ? p.planta.nombre : '') + ' · ' + p.nombre)}
+            </label>`).join('') : '<span class="hint">Todavía no hay puntos de cobro creados.</span>'}
+        </div>
+        <p id="um-error" class="error" role="alert" hidden></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-cerrar>Cancelar</button>
+        <button type="button" class="btn btn-primary" id="um-guardar">Guardar</button>
+      </div>
+    </form>`;
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  dlg.querySelector('[data-cerrar]').addEventListener('click', () => dlg.remove());
+  dlg.querySelector('#um-guardar').addEventListener('click', async () => {
+    const btn = dlg.querySelector('#um-guardar');
+    const err = dlg.querySelector('#um-error');
+    err.hidden = true;
+    const mods = [...dlg.querySelectorAll('[data-modulo]')].filter(c => c.checked).map(c => c.dataset.modulo);
+    const pts = [...dlg.querySelectorAll('[data-punto]')].filter(c => c.checked).map(c => c.dataset.punto);
+    btn.disabled = true; btn.textContent = 'Guardando…';
+    const r1 = await sb.rpc('fn_modulos_asignar', { p_usuario_id: usuarioId, p_modulos: mods });
+    if (r1.error) { btn.disabled = false; btn.textContent = 'Guardar'; err.textContent = traducirError(r1.error); err.hidden = false; return; }
+    const r2 = await sb.rpc('fn_puntos_asignar', { p_usuario_id: usuarioId, p_puntos: pts });
+    btn.disabled = false; btn.textContent = 'Guardar';
+    if (r2.error) { err.textContent = traducirError(r2.error); err.hidden = false; return; }
+    dlg.remove();
+    toast('Módulos y puntos guardados.');
+    cargarUsuarios();
   });
 }
