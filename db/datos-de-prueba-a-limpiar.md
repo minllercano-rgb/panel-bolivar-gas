@@ -61,3 +61,13 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 ## 23/12/2026 · Cuentas de prueba de permisos
 - **prueba.permisos@bolivargas.app** — rol usuario de planta, planta Caicara. Creada desde el panel como Master para probar los candados. Clave generada por el panel (12 caracteres). Se usa para verificar que la base rechaza notas, encolado fiscal, reintentos y crédito fuera de su planta.
 - **malisset19@gmail.com** — cuenta de acceso sin perfil, creada por el usuario el 23/12 10:56 a.m. **Eliminada** a pedido del usuario el 23/12 1:16 p.m. (auth, usuario y usuario_rol verificados en cero). Lisset Rodriguez (admonunare@gmail.com) no se tocó.
+
+## 23/12/2026 · Salidas sin factura (prueba de punta a punta)
+- **7 salidas** registradas de prueba en la tabla `salida_sin_factura` (2 autorizadas, 5 pendientes). Todas son prueba; no borrar sin avisar, se anulan con `fn_salida_anular`.
+  - Unare, granel, 500 L, institución sin recursos, "Ambulatorio Unare" J-30123456-7 — **autorizada** por Master. Tanque Unare: 61.777,125 → 61.277,125 L.
+  - Unare, granel, 120 L, donación, "Prueba de la pantalla" V-11111111 — **autorizada** desde la pantalla. Tanque: 61.277,125 → **61.157,125 L**.
+  - Unare, 2 cilindros 18 kg (71 L), donación, "Comedor Unare" V-9876543 — **pendiente** (dos veces, una por cada corrida de la prueba).
+  - Caicara, granel, 500 L, donación, "Escuela Basica Caicara" V-12345678 — **pendiente** (dos veces; el tanque de Caicara está en 0 L, así que no se puede autorizar).
+  - Caicara, granel, 10 L, donación, "Prueba operador" V-22222222 — **pendiente**, registrada desde la cuenta de planta para probar que un operador sí registra.
+- Líneas de kardex con tipo **salida_sin_factura**: 2 (las dos autorizadas). Se anulan con su reverso, no se borran.
+- No se creó ninguna venta, ni pago, ni documento fiscal con estas salidas (verificado: 0 ventas nuevas en el rango de la prueba).
