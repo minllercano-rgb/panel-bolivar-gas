@@ -5160,3 +5160,56 @@ async function abrirDlgModulos(usuarioId, nombre) {
     cargarUsuarios();
   });
 }
+
+
+/* ------------------------------------- números de control (rango autorizado)
+   El rango que autorizó la imprenta, cuántos quedan y el aviso cuando se está
+   por agotar. Solo lo ve el administrador general o el Master; la base también
+   se lo rechaza a los demás (fn_fiscal_series). */
+
+const _pintarFiscalOriginal = pintarFiscal;
+pintarFiscal = function () {
+  _pintarFiscalOriginal();
+  const c = $('#content');
+  if (!c) return;
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.id = 'panel-series';
+  card.style.marginBottom = '14px';
+  c.insertBefore(card, c.children[1] || null);
+  cargarSeriesFiscales();
+};
+
+async function cargarSeriesFiscales() {
+  const cont = $('#panel-series');
+  if (!cont) return;
+  const esJefe = estado.esAdmin || estado.roles.some(r => r.codigo === 'master');
+  if (!esJefe) { cont.hidden = true; cont.remove(); return; }
+
+  const { data, error } = await sb.rpc('fn_fiscal_series');
+  if (error) { cont.hidden = true; cont.innerHTML = ''; return; }
+
+  const filas = data || [];
+  if (!filas.length) {
+    cont.innerHTML = `<div class="kardex-head"><div><h2>Números de control</h2>
+      <p class="ayuda">No hay un rango autorizado cargado: por ahora el número de control lo pone el proveedor.</p></div></div>`;
+    return;
+  }
+
+  const num = (v, pref) => (pref || '') + String(v).padStart(8, '0');
+  cont.innerHTML = `<div class="kardex-head"><div><h2>Números de control</h2>
+      <p class="ayuda">El rango que autorizó la imprenta. Si se agota no se puede facturar hasta cargar el siguiente talonario.</p></div></div>
+    ${filas.map(s => {
+      const alerta = s.estado === 'agotada'
+        ? '<p class="error" style="padding:0 16px 12px;font-weight:600">Se agotó el rango autorizado. Cargá el siguiente talonario antes de facturar.</p>'
+        : s.estado === 'por_agotarse'
+          ? `<p class="error" style="padding:0 16px 12px;font-weight:600">Quedan pocos: ${fmtNum(s.restantes, 0)}. Pedí el siguiente talonario.</p>`
+          : '';
+      return `<div style="padding:6px 16px 10px">
+        <p style="margin:0 0 4px"><strong>${s.tipo_documento === 'factura' ? 'Facturas' : escapar(s.tipo_documento)}</strong>
+          · rango ${num(s.rango_desde, s.prefijo)} a ${num(s.rango_hasta, s.prefijo)}</p>
+        <p class="hint" style="margin:0">Próximo: <strong>${num(s.siguiente, s.prefijo)}</strong>
+          · usados ${fmtNum(s.consumidos, 0)} · quedan <strong>${fmtNum(s.restantes, 0)}</strong></p>
+        ${alerta}</div>`;
+    }).join('')}`;
+}
