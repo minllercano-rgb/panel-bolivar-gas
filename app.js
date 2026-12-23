@@ -824,7 +824,7 @@ async function cargarClientes() {
 
   const { data, error } = await sb
     .from('cliente')
-    .select('id, codigo, nombre, rif, cedula, telefono, correo, direccion, es_credito, limite_credito_usd, activo, segmento:segmento_id(codigo, nombre), planta:planta_id(id, nombre)')
+    .select('id, codigo, nombre, rif, cedula, telefono, correo, direccion, es_credito, limite_credito_usd, activo, agente_retencion_iva, retencion_iva_pct, segmento:segmento_id(codigo, nombre), planta:planta_id(id, nombre)')
     .order('nombre');
 
   if (error) {
@@ -860,6 +860,9 @@ function pintarTablaClientes(filtro) {
     const credito = c.es_credito
       ? `<span class="badge">Crédito · $ ${fmtNum(c.limite_credito_usd, 2)}</span>`
       : '<span class="badge neutral">Contado</span>';
+    const retiene = c.agente_retencion_iva
+      ? `<div class="cell-mail">Retiene IVA ${fmtNum(c.retencion_iva_pct, 2)}%</div>`
+      : '';
     const acciones = estado.puedeClientes
       ? `<button class="btn btn-sm btn-outline" data-editar="${c.id}">Editar</button>
          <button class="btn btn-sm ${c.activo ? 'btn-danger' : 'btn-outline'}" data-estado="${c.id}">${c.activo ? 'Desactivar' : 'Activar'}</button>`
@@ -872,7 +875,7 @@ function pintarTablaClientes(filtro) {
       <td data-label="Segmento"><span class="badge neutral">${escapar(seg)}</span></td>
       <td data-label="Teléfono">${escapar(c.telefono || '—')}</td>
       <td data-label="Planta">${escapar(c.planta ? c.planta.nombre : '—')}</td>
-      <td data-label="Pago">${credito}</td>
+      <td data-label="Pago">${credito}${retiene}</td>
       <td data-label="Estado"><span class="badge ${c.activo ? '' : 'off'}">${c.activo ? 'Activo' : 'Inactivo'}</span></td>
       <td class="cell-actions" data-label="Acciones"><div class="acciones">${acciones}</div></td>
     </tr>`;
@@ -951,8 +954,11 @@ function abrirModalCliente(cliente) {
   $('#cli-direccion').value = cliente ? (cliente.direccion || '') : '';
   $('#cli-credito').checked = cliente ? !!cliente.es_credito : false;
   $('#cli-limite').value = cliente && cliente.es_credito ? cliente.limite_credito_usd : '';
+  $('#cli-retiene').checked = cliente ? !!cliente.agente_retencion_iva : false;
+  $('#cli-retiene-pct').value = cliente && cliente.agente_retencion_iva ? Number(cliente.retencion_iva_pct || 0) : 100;
 
   actualizarCreditoVisible();
+  actualizarRetencionVisible();
   dlg.showModal();
   setTimeout(() => $('#cli-nombre').focus(), 60);
 }
@@ -969,6 +975,27 @@ function actualizarCreditoVisible() {
     ? 'El límite y la aprobación quedan registrados a tu nombre.'
     : 'Solo un cliente del segmento comercial puede tener crédito.';
   $('#cli-limite-wrap').hidden = !chk.checked;
+}
+
+/* Retención de IVA: sólo un cliente comercial compra con IVA, así que sólo él
+   puede ser agente de retención. El porcentaje se guarda en la ficha y cada
+   venta se queda con el que se le aplicó ese día. */
+function actualizarRetencionVisible() {
+  const opt = $('#cli-segmento').selectedOptions[0];
+  const codigo = opt ? opt.textContent.trim().toLowerCase() : '';
+  const esComercial = codigo.startsWith('comercial');
+  const chk = $('#cli-retiene');
+  const pct = $('#cli-retiene-pct');
+
+  chk.disabled = !esComercial;
+  if (!esComercial) chk.checked = false;
+  if (!chk.checked) pct.value = 0;
+  else if (!(Number(pct.value) > 0)) pct.value = 100;
+  pct.disabled = !chk.checked;
+  $('#cli-retiene-wrap').hidden = !chk.checked;
+  $('#cli-retiene-hint').textContent = esComercial
+    ? 'Si el cliente retiene el IVA, se le cobra el total menos esa parte.'
+    : 'Sólo un cliente del segmento comercial compra con IVA y puede retenerlo.';
 }
 
 async function guardarCliente() {
@@ -993,9 +1020,20 @@ async function guardarCliente() {
   if (esComercialSeg && rif.length < 6) return mostrarError(err, 'Un cliente comercial necesita RIF.');
   if (!esComercialSeg && esCredito) return mostrarError(err, 'Un cliente comunal no puede tener crédito.');
 
+  const retiene = $('#cli-retiene').checked;
+  const retienePct = retiene ? parseFloat($('#cli-retiene-pct').value || '0') : 0;
+  if (retiene && (!(retienePct >= 0) || retienePct > 100)) {
+    return mostrarError(err, 'El porcentaje de retención tiene que estar entre 0 y 100.');
+  }
+  if (retiene && !esComercialSeg) {
+    return mostrarError(err, 'Sólo un cliente comercial puede retener IVA.');
+  }
+
   const fila = {
     codigo,
     nombre,
+    agente_retencion_iva: retiene,
+    retencion_iva_pct: retiene ? retienePct : 0,
     rif: $('#cli-rif').value.trim() || null,
     cedula: $('#cli-cedula').value.trim() || null,
     telefono: $('#cli-telefono').value.trim() || null,
@@ -1530,7 +1568,7 @@ async function cargarVentas() {
 
   const { data, error } = await sb
     .from('venta')
-    .select('id, numero_visible, fecha_negocio, tipo, condicion_pago, monto_usd, monto_ves, estado, cliente:cliente_id(nombre, codigo), planta:planta_id(nombre), documento_fiscal(id, tipo, estado, numero_documento, numero_control)')
+    .select('id, numero_visible, fecha_negocio, tipo, condicion_pago, monto_usd, monto_ves, estado, retencion_pct, retencion_iva_usd, retencion_iva_ves, cliente:cliente_id(nombre, codigo), planta:planta_id(nombre), documento_fiscal(id, tipo, estado, numero_documento, numero_control), retencion_iva(id, porcentaje, comprobante_numero, estado)')
     .order('fecha_negocio', { ascending: false })
     .order('numero', { ascending: false })
     .limit(200);
@@ -1572,9 +1610,9 @@ function pintarTablaVentas(filtro) {
       <td data-label="Tipo"><span class="badge neutral">${TIPO_VENTA[v.tipo] || escapar(v.tipo)}</span></td>
       <td data-label="Fecha">${fmtFechaCorta(v.fecha_negocio)}</td>
       <td data-label="Pago"><span class="badge neutral">${v.condicion_pago === 'credito' ? 'Crédito' : 'Contado'}</span></td>
-      <td data-label="Monto">$ ${fmtNum(v.monto_usd, 2)}</td>
+      <td data-label="Monto">$ ${fmtNum(v.monto_usd, 2)}${retencionDeVenta(v)}</td>
       <td data-label="Estado"><span class="badge ${v.estado === 'anulada' ? 'off' : ''}">${v.estado === 'anulada' ? 'Anulada' : 'Emitida'}</span></td>
-      <td data-label=""><button class="btn btn-outline btn-sm" data-comprobante="${v.id}">Comprobante</button></td>
+      <td data-label=""><button class="btn btn-outline btn-sm" data-comprobante="${v.id}">Comprobante</button>${botonRetencion(v)}</td>
       <td data-label="Notas">${notasDeVenta(v)}</td>
     </tr>`).join('');
 
@@ -1593,6 +1631,9 @@ function pintarTablaVentas(filtro) {
   cont.querySelectorAll('[data-nota]').forEach(btn => {
     btn.addEventListener('click', () => emitirNotaFiscal(btn.getAttribute('data-venta'), btn.getAttribute('data-nota'), Number(btn.getAttribute('data-monto') || 0)));
   });
+  cont.querySelectorAll('[data-comprobante-ret]').forEach(btn => {
+    btn.addEventListener('click', () => cargarComprobanteRetencion(btn.getAttribute('data-comprobante-ret')));
+  });
 }
 
 
@@ -1609,6 +1650,36 @@ const ESTADO_FISCAL_CLASE = {
   pendiente: 'neutral', enviando: 'neutral', enviado: '',
   rechazado: 'off', contingencia: 'off', anulado: 'off'
 };
+
+/* Retención de IVA en la lista de ventas: cuánto retuvo el cliente y si ya
+   cargaron el número de comprobante que emite él. */
+function retencionDeVenta(v) {
+  const monto = Number(v.retencion_iva_usd || 0);
+  if (!(monto > 0)) return '';
+  return `<div class="cell-mail">Ret. IVA $ ${fmtNum(monto, 2)}</div>`;
+}
+
+function botonRetencion(v) {
+  const monto = Number(v.retencion_iva_usd || 0);
+  if (!(monto > 0) || v.estado === 'anulada') return '';
+  const ret = (v.retencion_iva || []).find(r => r.estado === 'activo');
+  if (!ret) return '';
+  if (ret.comprobante_numero) {
+    return `<div class="cell-mail">Compr. ret. ${escapar(ret.comprobante_numero)}</div>`;
+  }
+  return `<button class="btn btn-sm btn-outline" data-comprobante-ret="${ret.id}">Cargar comprobante de retención</button>`;
+}
+
+async function cargarComprobanteRetencion(retencionId) {
+  const numero = window.prompt('Número del comprobante de retención que emitió el cliente:');
+  if (numero === null) return;
+  const limpio = numero.trim();
+  if (!limpio) { toast('Escribe el número del comprobante.', 'err'); return; }
+  const { error } = await sb.rpc('fn_retencion_comprobante', { p_retencion_id: retencionId, p_numero: limpio });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Comprobante de retención cargado.');
+  cargarVentas();
+}
 
 /* Botones de nota en la lista de ventas: sólo cuando la venta tiene factura
    ya enviada. Si no la tiene, no se muestran y la pantalla de documentos
@@ -1875,7 +1946,7 @@ async function abrirComprobante(ventaId) {
   $('#dlg-comprobante').showModal();
 
   const { data: v, error } = await sb.from('venta')
-    .select('id, numero_visible, fecha_negocio, fecha, tipo, condicion_pago, monto_usd, monto_ves, tasa_cambio, estado,' +
+    .select('id, numero_visible, fecha_negocio, fecha, tipo, condicion_pago, monto_usd, monto_ves, tasa_cambio, estado, retencion_pct, retencion_iva_usd, retencion_iva_ves,' +
             'cliente:cliente_id(nombre, codigo, rif, cedula, direccion, correo, telefono, segmento:segmento_id(codigo)),' +
             'planta:planta_id(nombre, direccion, telefono, empresa:empresa_id(nombre, rif, direccion, telefono))')
     .eq('id', ventaId).single();
@@ -1886,7 +1957,7 @@ async function abrirComprobante(ventaId) {
     return;
   }
 
-  const [{ data: lineas }, { data: fiscal }, { data: leyenda }] = await Promise.all([
+  const [{ data: lineas }, { data: fiscal }, { data: leyenda }, { data: retencion }] = await Promise.all([
     sb.from('venta_detalle')
       .select('linea, tipo, cantidad, litros, precio_unitario_usd, subtotal_usd, calibre:calibre_id(nombre), envase:envase_id(codigo)')
       .eq('venta_id', ventaId).order('linea'),
@@ -1895,7 +1966,10 @@ async function abrirComprobante(ventaId) {
       .eq('venta_id', ventaId).eq('tipo', 'factura').maybeSingle(),
     // La leyenda y la autorización de la imprenta dependen de la fecha de emisión:
     // la base guarda la que rige para cada tramo y aquí se toma la que corresponde.
-    sb.rpc('fn_leyenda_fiscal', { p_fecha: v.fecha_negocio || null })
+    sb.rpc('fn_leyenda_fiscal', { p_fecha: v.fecha_negocio || null }),
+    sb.from('retencion_iva')
+      .select('porcentaje, comprobante_numero, estado')
+      .eq('venta_id', ventaId).eq('estado', 'activo').maybeSingle()
   ]);
 
   const leyendaVigente = (leyenda && leyenda[0]) || null;
@@ -1981,7 +2055,12 @@ async function abrirComprobante(ventaId) {
           ${filaTot('Base imponible (G)', totBase)}
           ${filaTot('Alícuota IVA (' + (comercial ? '16,00%' : '0,00%') + ')', totIva)}
           ${filaTot('Total', tot, 'fuerte')}
-          ${filaTot('Total a pagar', tot, 'total')}
+          ${Number(v.retencion_iva_usd || 0) > 0
+            ? filaTot('IVA retenido (' + fmtNum(v.retencion_pct, 2) + '%)' +
+                      (retencion && retencion.comprobante_numero ? ' · comprobante N° ' + escapar(retencion.comprobante_numero) : ''), -Number(v.retencion_iva_usd || 0))
+            : ''}
+          ${filaTot(Number(v.retencion_iva_usd || 0) > 0 ? 'Neto a pagar' : 'Total a pagar',
+                    tot - Number(v.retencion_iva_usd || 0), 'total')}
         </tfoot>
       </table>
 
@@ -2030,7 +2109,7 @@ async function cargarCobros() {
 
   const { data, error } = await sb
     .from('venta')
-    .select('id, numero_visible, fecha_negocio, tipo, condicion_pago, monto_usd, monto_ves, tasa_cambio, estado, cliente:cliente_id(nombre, codigo), cuenta_por_cobrar(saldo_usd, estado)')
+    .select('id, numero_visible, fecha_negocio, tipo, condicion_pago, monto_usd, monto_ves, tasa_cambio, estado, retencion_pct, retencion_iva_usd, retencion_iva_ves, cliente:cliente_id(nombre, codigo), cuenta_por_cobrar(saldo_usd, retencion_usd, estado)')
     .eq('estado', 'emitida')
     .order('fecha_negocio', { ascending: false })
     .order('numero', { ascending: false })
@@ -2081,8 +2160,8 @@ function pintarTablaCobros(filtro) {
     const estadoTxt = esCredito ? (saldo > 0 ? 'Por cobrar' : 'Pagada') : 'Contado';
     const clase = esCredito ? (saldo > 0 ? 'solo' : '') : 'neutral';
     const monto = esCredito && saldo !== null
-      ? `$ ${fmtNum(v.monto_usd, 2)} <span class="cell-mail">saldo $ ${fmtNum(saldo, 2)}</span>`
-      : `$ ${fmtNum(v.monto_usd, 2)}`;
+      ? `$ ${fmtNum(v.monto_usd, 2)} <span class="cell-mail">saldo $ ${fmtNum(saldo, 2)}</span>${retencionDeVenta(v)}`
+      : `$ ${fmtNum(v.monto_usd, 2)}${retencionDeVenta(v)}`;
     return `<tr>
       <td class="cell-main" data-label="Venta">
         <div class="cell-name">${escapar(v.numero_visible || '—')}</div>
@@ -2204,7 +2283,7 @@ async function cargarCaja() {
   const [{ data: aperturas }, { data: cierres }, { data: ventasDia }, { data: general }] = await Promise.all([
     sb.from('caja_apertura').select('id, planta_id, monto_inicial_ves, abierta_en').eq('fecha', fecha),
     sb.from('cierre_planta').select('id, planta_id, estado, diferencia_ves, total_efectivo_esperado_ves, total_efectivo_contado_ves, total_ventas_usd, total_ventas_ves, justificacion').eq('fecha', fecha),
-    sb.from('venta').select('planta_id, monto_usd, monto_ves, condicion_pago').eq('fecha_negocio', fecha).eq('estado', 'emitida'),
+    sb.from('venta').select('planta_id, monto_usd, monto_ves, condicion_pago, retencion_iva_ves').eq('fecha_negocio', fecha).eq('estado', 'emitida'),
     sb.from('cierre_general').select('id, fecha, estado, diferencia_ves, total_ventas_usd, total_ventas_ves').eq('fecha', fecha).maybeSingle()
   ]);
 
@@ -2223,6 +2302,7 @@ async function cargarCaja() {
     const totalUsd = ventasP.reduce((s, v) => s + Number(v.monto_usd || 0), 0);
     const contadoVes = ventasP.filter(v => v.condicion_pago === 'contado')
       .reduce((s, v) => s + Number(v.monto_ves || 0), 0);
+    const retenidoVes = ventasP.reduce((s, v) => s + Number(v.retencion_iva_ves || 0), 0);
 
     let estadoTxt = 'Sin abrir';
     let clase = 'neutral';
@@ -2252,6 +2332,7 @@ async function cargarCaja() {
       <div class="tanque-nivel">$ ${fmtNum(totalUsd, 2)}</div>
       <div class="tanque-sub">${ventasP.length} venta(s) del día</div>
       <div class="tanque-sub">Contado: Bs ${fmtNum(contadoVes, 2)}</div>
+      ${retenidoVes > 0 ? `<div class="tanque-sub">IVA retenido por clientes: Bs ${fmtNum(retenidoVes, 2)} (no entra a caja)</div>` : ''}
       <div class="tanque-sub">Apertura: Bs ${fmtNum(ap ? ap.monto_inicial_ves : 0, 2)}</div>
       ${ci ? `<div class="tanque-sub">Esperado Bs ${fmtNum(ci.total_efectivo_esperado_ves, 2)} · contado Bs ${fmtNum(ci.total_efectivo_contado_ves, 2)}</div>
               <div class="tanque-sub">Diferencia Bs ${fmtNum(ci.diferencia_ves, 2)}</div>
@@ -2439,9 +2520,25 @@ const REPORTES = {
       ['total_ventas_usd', 'Ventas USD', 'money'], ['total_ventas_ves', 'Ventas Bs', 'money2'],
       ['total_efectivo_esperado_ves', 'Esperado Bs', 'money2'],
       ['total_efectivo_contado_ves', 'Contado Bs', 'money2'],
-      ['diferencia_ves', 'Diferencia Bs', 'money2'], ['estado', 'Estado'], ['justificacion', 'Justificación']
+      ['diferencia_ves', 'Diferencia Bs', 'money2'],
+      ['total_retencion_ves', 'IVA retenido Bs', 'money2'],
+      ['estado', 'Estado'], ['justificacion', 'Justificación']
     ],
-    sumas: ['total_ventas_usd', 'total_ventas_ves', 'diferencia_ves']
+    sumas: ['total_ventas_usd', 'total_ventas_ves', 'diferencia_ves', 'total_retencion_ves']
+  },
+  retencion: {
+    titulo: 'IVA retenido por clientes',
+    detalle: 'Lo que los clientes agentes de retención se quedaron del IVA, con su comprobante. Si falta el número, la venta lo dice acá.',
+    fuente: 'v_retenciones_periodo',
+    fecha: 'fecha_negocio',
+    columnas: [
+      ['fecha_negocio', 'Fecha', 'fecha'], ['planta', 'Planta'], ['cliente', 'Cliente'],
+      ['factura', 'Factura'], ['porcentaje', '% retenido', 'pct'],
+      ['base_usd', 'Base USD', 'money'], ['iva_usd', 'IVA USD', 'money'],
+      ['monto_usd', 'Retenido USD', 'money'], ['monto_ves', 'Retenido Bs', 'money2'],
+      ['comprobante_numero', 'N° comprobante'], ['comprobante_estado', 'Comprobante'], ['estado', 'Estado']
+    ],
+    sumas: ['base_usd', 'iva_usd', 'monto_usd', 'monto_ves']
   },
   cxc: {
     titulo: 'Cuentas por cobrar',
@@ -3775,8 +3872,14 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#nu-rol').addEventListener('change', actualizarPlantaVisible);
   $('#btn-generar').addEventListener('click', generarClave);
   $('#nu-cancelar').addEventListener('click', () => $('#dlg-usuario').close());
-  $('#cli-segmento').addEventListener('change', actualizarCreditoVisible);
+  $('#cli-segmento').addEventListener('change', () => { actualizarCreditoVisible(); actualizarRetencionVisible(); });
   $('#cli-credito').addEventListener('change', actualizarCreditoVisible);
+  $('#cli-retiene').addEventListener('change', actualizarRetencionVisible);
+  $('#cli-retiene-pct').addEventListener('input', () => {
+    const v = Number($('#cli-retiene-pct').value || 0);
+    if (v < 0) $('#cli-retiene-pct').value = 0;
+    if (v > 100) $('#cli-retiene-pct').value = 100;
+  });
   $('#cli-cancelar').addEventListener('click', () => $('#dlg-cliente').close());
   $('#cli-guardar').addEventListener('click', guardarCliente);
   $('#form-cliente').addEventListener('submit', (e) => e.preventDefault());

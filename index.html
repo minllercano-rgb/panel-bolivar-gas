@@ -546,6 +546,18 @@
         </div>
       </div>
 
+      <div class="credito-caja">
+        <label class="check-linea" for="cli-retiene">
+          <input id="cli-retiene" type="checkbox">
+          <span>Agente de retención de IVA</span>
+        </label>
+        <p class="hint" id="cli-retiene-hint">Si el cliente retiene el IVA, se le cobra el total menos esa parte.</p>
+        <div id="cli-retiene-wrap" hidden>
+          <label for="cli-retiene-pct">Porcentaje del IVA que retiene (%)</label>
+          <input id="cli-retiene-pct" type="number" min="0" max="100" step="0.01" value="100">
+        </div>
+      </div>
+
       <p id="cli-error" class="error" role="alert" hidden></p>
     </div>
 
@@ -561,7 +573,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="app.js?v=20261223-02"></script>
+<script src="app.js?v=20261223-03"></script>
 
 <dialog id="dlg-comprobante" class="modal">
   <div class="modal-card comprobante-card">
