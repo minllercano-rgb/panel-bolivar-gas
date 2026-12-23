@@ -194,7 +194,7 @@ async function entrarAlPanel(sesion) {
     planta: f.planta ? f.planta.nombre : null
   }));
   estado.esAdmin = estado.roles.some(r => r.codigo === 'administrador_general');
-  estado.puedeClientes = estado.esAdmin || estado.roles.some(r => r.codigo === 'administrador_planta');
+  estado.puedeClientes = estado.esAdmin || estado.roles.some(r => ['administrador_planta', 'usuario_planta'].includes(r.codigo));
 
   $('#user-nombre').textContent = estado.perfil.nombre || sesion.user.email;
   const principal = estado.roles[0];
@@ -986,6 +986,13 @@ async function guardarCliente() {
   if (!segmentoId) return mostrarError(err, 'Elige el segmento.');
   if (esCredito && !(limite > 0)) return mostrarError(err, 'Un cliente a crédito necesita un límite mayor que cero.');
 
+  // Reglas del segmento: comercial exige RIF; comunal no puede ir a crédito.
+  const segTexto = ($('#cli-segmento').selectedOptions[0] || {}).textContent || '';
+  const esComercialSeg = segTexto.trim().toLowerCase().startsWith('comercial');
+  const rif = $('#cli-rif').value.trim();
+  if (esComercialSeg && rif.length < 6) return mostrarError(err, 'Un cliente comercial necesita RIF.');
+  if (!esComercialSeg && esCredito) return mostrarError(err, 'Un cliente comunal no puede tener crédito.');
+
   const fila = {
     codigo,
     nombre,
@@ -1024,7 +1031,13 @@ async function guardarCliente() {
   $('#dlg-cliente').close();
   toast(estado.clienteEditando ? 'Cliente actualizado.' : 'Cliente creado.');
   estado.clienteEditando = null;
-  cargarClientes();
+  if (estado.volverAPedidos) {
+    estado.volverAPedidos = false;
+    await cargarClientes();
+    pintarPedidos();
+  } else {
+    cargarClientes();
+  }
 }
 
 /* ------------------------------------------------------------------ pedidos */
@@ -1050,6 +1063,7 @@ function pintarPedidos() {
         <p>Lo que se pidió, de qué planta sale y en qué estado va.</p>
       </div>
       <div class="spacer"></div>
+      ${estado.puedeClientes ? '<button class="btn btn-outline" id="btn-cliente-desde-pedido">Nuevo cliente</button>' : ''}
       <button class="btn btn-primary" id="btn-nuevo-pedido">Nuevo pedido</button>
     </div>
     ${avisoSinPerfil()}
@@ -1059,6 +1073,13 @@ function pintarPedidos() {
     <div class="card" id="lista-pedidos"><div class="skel">Cargando pedidos…</div></div>`;
 
   $('#btn-nuevo-pedido').addEventListener('click', abrirModalPedido);
+  const btnCli = $('#btn-cliente-desde-pedido');
+  if (btnCli) btnCli.addEventListener('click', async () => {
+    // Alta de cliente sin salir de Pedidos; al guardar vuelve la lista con el cliente nuevo.
+    if (!(estado.clientes || []).length) await cargarClientes();
+    estado.volverAPedidos = true;
+    abrirModalCliente(null);
+  });
   $('#buscar-pedido').addEventListener('input', (e) => pintarTablaPedidos(e.target.value));
   cargarPedidos();
 }
