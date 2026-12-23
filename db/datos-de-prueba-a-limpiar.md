@@ -37,3 +37,14 @@ Los números de control del 12 en adelante no se anotaron uno por uno.
 - El worker emitió factura y notas de crédito por la cola, con número y número de control reales del demo, y guardó el PDF y el XML en la base.
 - Nota parcial: la venta sigue viva y el gas no se mueve. Nota por el total: la venta queda anulada y el tanque vuelve exacto al nivel anterior (9.834,310 L).
 - Queda por revalidar que la anulación automática desde el worker funcione sola: la lógica se probó llamando a las mismas funciones, y el error que tuvo ya está corregido.
+
+## 23/12/2026 · Retención de IVA (prueba de punta a punta)
+- Cliente **PRUEBA RETENCION CA** (CL-GEN-002, RIF J-99999999-9), comercial, planta Angostura del Orinoco, crédito 500 USD, **agente de retención 100%**.
+- Pedidos PED-ANGOSTURA-2026-004897 (contado, $30) y PED-ANGOSTURA-2026-004898 (crédito, $15), facturados.
+- Ventas **ANGOSTURA-2026-004831** (contado, $30,00; IVA $4,14; retenido $4,14 = Bs 3.922,25) y **ANGOSTURA-2026-004832** (crédito, $15,00; IVA $2,07; retenido $2,07 = Bs 1.961,12).
+- Pagos en efectivo: Bs 24.499,84 y Bs 12.249,92 (netos). Cuenta por cobrar de la 004832: pagada, saldo 0.
+- Comprobante de retención cargado en la 004831 con el número de prueba **999** (para probar el campo).
+- Caja de Angostura del 23/12: apertura Bs 0, cierre con diferencia 0, **reabierta** después de la prueba (estado abierto, día usable).
+- Documentos fiscales emitidos al demo del proveedor: facturas 15 y 16 (control 00-00000011 y el siguiente).
+- Gas consumido del tanque de Angostura: 106,500 L (3 recargas de 18 kg).
+- Cambio de capacidad de tanques (pedido del usuario): los cuatro pasaron de 13.210,040 gal / 50.000 L a **19.500 gal / 73.807,5 L**.
