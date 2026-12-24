@@ -2432,29 +2432,59 @@ async function reabrirCierreGeneral(cierreId) {
 async function abrirCaja(plantaId) {
   // Cada oficina abre su propia caja: se elige el punto de cobro.
   const { data: puntos } = await sb.rpc('fn_puntos_de_usuario', { p_planta_id: plantaId });
-  let puntoId = null;
-  if (puntos && puntos.length) {
-    const lista = puntos.map((p, i) => `${i + 1}. ${p.nombre}`).join('\n');
-    const elegido = window.prompt('¿En qué punto de cobro abrís la caja?\n' + lista, '1');
-    if (elegido === null) return;
-    const idx = parseInt(elegido, 10) - 1;
-    if (!(idx >= 0 && idx < puntos.length)) { toast('Punto de cobro inválido.', 'err'); return; }
-    puntoId = puntos[idx].id;
-  }
-  const monto = window.prompt('Monto inicial en caja (bolívares)', '0');
-  if (monto === null) return;
-  const valor = parseFloat(monto || '0');
-  if (isNaN(valor) || valor < 0) { toast('Monto inválido.', 'err'); return; }
+  const lista = puntos || [];
+  const planta = (estado.plantas || []).find(p => p.id === plantaId);
 
-  const { error } = await sb.rpc('fn_abrir_caja', {
-    p_planta_id: plantaId,
-    p_fecha: estado.caja.fecha,
-    p_monto_inicial_ves: valor,
-    p_punto_cobro_id: puntoId
+  const dlg = document.createElement('dialog');
+  dlg.className = 'modal';
+  dlg.innerHTML = `
+    <form method="dialog" class="modal-card">
+      <header class="modal-head">
+        <h2>Abrir caja${planta ? ' · ' + escapar(planta.nombre) : ''}</h2>
+        <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+      </header>
+      <div class="modal-body">
+        ${lista.length
+          ? `<label for="ca-punto">Punto de cobro</label>
+             <select id="ca-punto">
+               ${lista.map(p => `<option value="${p.id}">${escapar(p.nombre)} (${escapar(p.codigo)})</option>`).join('')}
+             </select>
+             <p class="hint">Solo aparecen los puntos que tenés asignados en esta planta.</p>`
+          : `<p class="hint">No tenés puntos de cobro asignados en esta planta. Pedile al administrador que te los asigne antes de cobrar.</p>`}
+        <label for="ca-monto">Monto inicial en caja (bolívares)</label>
+        <input id="ca-monto" type="number" min="0" step="0.01" value="0">
+        <p id="ca-error" class="error" role="alert" hidden></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-cerrar>Cancelar</button>
+        <button type="button" class="btn btn-primary" id="ca-abrir"${lista.length ? '' : ' disabled'}>Abrir caja</button>
+      </div>
+    </form>`;
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  dlg.querySelector('[data-cerrar]').addEventListener('click', () => dlg.remove());
+
+  dlg.querySelector('#ca-abrir').addEventListener('click', async () => {
+    const btn = dlg.querySelector('#ca-abrir');
+    const err = dlg.querySelector('#ca-error');
+    err.hidden = true;
+    const valor = parseFloat(dlg.querySelector('#ca-monto').value || '0');
+    if (isNaN(valor) || valor < 0) { err.textContent = 'Monto inválido.'; err.hidden = false; return; }
+    const puntoId = dlg.querySelector('#ca-punto') ? dlg.querySelector('#ca-punto').value : null;
+
+    btn.disabled = true; btn.textContent = 'Abriendo…';
+    const { error } = await sb.rpc('fn_abrir_caja', {
+      p_planta_id: plantaId,
+      p_fecha: estado.caja.fecha,
+      p_monto_inicial_ves: valor,
+      p_punto_cobro_id: puntoId
+    });
+    btn.disabled = false; btn.textContent = 'Abrir caja';
+    if (error) { err.textContent = traducirError(error); err.hidden = false; return; }
+    dlg.remove();
+    toast('Caja abierta.');
+    cargarCaja();
   });
-  if (error) { toast(traducirError(error), 'err'); return; }
-  toast('Caja abierta.');
-  cargarCaja();
 }
 
 async function cerrarPlanta(plantaId) {
