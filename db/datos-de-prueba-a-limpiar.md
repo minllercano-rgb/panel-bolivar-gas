@@ -96,3 +96,7 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 - **Rendición de prueba** del 28/11/2026 en Unare, punto **Administracion/ADM**, Bs 50 entregados, sin chofer, registrada desde el panel. Se puede anular desde Rendiciones cuando ya no haga falta.
 - **Cierres de prueba del 28/11/2026 (Unare)**: uno del punto ADM y otro de la planta entera, los dos con contado Bs 50, esperado Bs 50 y diferencia 0. Sirvieron para comprobar que la rendición se cuenta una sola vez en el punto y en la planta. Ese día no tiene ventas.
 - Pagos del 23/12 en Unare: quedaron **sin punto** porque se registraron antes del trigger que lo llena. No es un error del sistema; los pagos nuevos llevan punto.
+
+## 23/12/2026 · Cerrar por punto desde el panel y rechazo sin caja
+- **Caja abierta del 29/11/2026 (Unare, punto Comercio/COM)**, Bs 0, cerrada desde el panel con contado Bs 0 (diferencia 0) para probar el botón "Cerrar punto". Ese día ya tenía la caja del punto ADM.
+- **Caja abierta del 27/11/2026 (Unare, sin punto)**, Bs 0, abierta sólo para probar el rechazo: sin caja en un punto de cobro, el sistema no deja cobrar ("No hay caja abierta en un punto de cobro para quien cobra"). No se registró ningún pago. Se puede cerrar desde Caja con 0.
