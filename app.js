@@ -2430,6 +2430,17 @@ async function reabrirCierreGeneral(cierreId) {
 }
 
 async function abrirCaja(plantaId) {
+  // Cada oficina abre su propia caja: se elige el punto de cobro.
+  const { data: puntos } = await sb.rpc('fn_puntos_de_usuario', { p_planta_id: plantaId });
+  let puntoId = null;
+  if (puntos && puntos.length) {
+    const lista = puntos.map((p, i) => `${i + 1}. ${p.nombre}`).join('\n');
+    const elegido = window.prompt('¿En qué punto de cobro abrís la caja?\n' + lista, '1');
+    if (elegido === null) return;
+    const idx = parseInt(elegido, 10) - 1;
+    if (!(idx >= 0 && idx < puntos.length)) { toast('Punto de cobro inválido.', 'err'); return; }
+    puntoId = puntos[idx].id;
+  }
   const monto = window.prompt('Monto inicial en caja (bolívares)', '0');
   if (monto === null) return;
   const valor = parseFloat(monto || '0');
@@ -2438,7 +2449,8 @@ async function abrirCaja(plantaId) {
   const { error } = await sb.rpc('fn_abrir_caja', {
     p_planta_id: plantaId,
     p_fecha: estado.caja.fecha,
-    p_monto_inicial_ves: valor
+    p_monto_inicial_ves: valor,
+    p_punto_cobro_id: puntoId
   });
   if (error) { toast(traducirError(error), 'err'); return; }
   toast('Caja abierta.');
