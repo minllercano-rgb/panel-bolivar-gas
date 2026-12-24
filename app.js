@@ -2117,10 +2117,27 @@ function pintarCobros() {
     <div class="buscador">
       <input id="buscar-cobro" type="search" placeholder="Buscar por venta, cliente o estado…" aria-label="Buscar cobro">
     </div>
-    <div class="card" id="lista-cobros"><div class="skel">Cargando ventas…</div></div>`;
+    <div class="card" id="lista-cobros"><div class="skel">Cargando ventas…</div></div>
+
+    <div class="view-head" style="margin-top:26px">
+      <div>
+        <h2>Pagos registrados</h2>
+        <p>Quién cobró, en qué punto y por cuánto. Los últimos 100 pagos del sistema.</p>
+      </div>
+    </div>
+    <div class="card" style="padding:14px 16px;margin-bottom:14px">
+      <div class="fila-doble">
+        <div><label for="pagos-planta">Planta</label><select id="pagos-planta"><option value="">Todas</option></select></div>
+        <div><label for="pagos-punto">Punto de cobro</label><select id="pagos-punto"><option value="">Todos</option></select></div>
+      </div>
+      <div style="margin-top:10px"><label for="pagos-recaudador">Recaudador</label><select id="pagos-recaudador"><option value="">Todos</option></select></div>
+    </div>
+    <div class="card" id="lista-pagos"><div class="skel">Cargando pagos…</div></div>`;
 
   $('#buscar-cobro').addEventListener('input', (e) => pintarTablaCobros(e.target.value));
+  engancharFiltrosPagos();
   cargarCobros();
+  cargarPagos();
 }
 
 async function cargarCobros() {
@@ -2142,6 +2159,81 @@ async function cargarCobros() {
   estado.cobros = data || [];
   const b = $('#buscar-cobro');
   pintarTablaCobros(b ? b.value : '');
+}
+
+async function cargarPagos() {
+  const cont = $('#lista-pagos');
+  if (!cont) return;
+
+  // Los selectores se llenan una vez: plantas, puntos y recaudadores.
+  const selP = $('#pagos-planta'), selPu = $('#pagos-punto'), selR = $('#pagos-recaudador');
+  if (selP && selP.options.length === 1) {
+    (estado.plantas || []).forEach(p => selP.insertAdjacentHTML('beforeend', `<option value="${p.id}">${escapar(p.nombre)}</option>`));
+  }
+  if (selPu && selPu.options.length === 1) {
+    const { data: puntos } = await sb.from('punto_cobro').select('id, nombre, codigo').eq('activo', true).order('nombre');
+    (puntos || []).forEach(p => selPu.insertAdjacentHTML('beforeend', `<option value="${p.id}">${escapar(p.nombre)} (${escapar(p.codigo)})</option>`));
+  }
+  if (selR && selR.options.length === 1) {
+    const { data: gente } = await sb.from('usuario').select('id, nombre').order('nombre');
+    (gente || []).forEach(u => selR.insertAdjacentHTML('beforeend', `<option value="${u.id}">${escapar(u.nombre)}</option>`));
+  }
+
+  const plantaId = selP ? selP.value : '';
+  const puntoId = selPu ? selPu.value : '';
+  const recId = selR ? selR.value : '';
+
+  let q = sb.from('pago')
+    .select('id, fecha_negocio, metodo, monto_ves, tasa_cambio, referencia, ' +
+            'punto:punto_cobro_id(nombre, codigo), recaudador:cobrado_por(nombre), ' +
+            'venta:venta_id(numero_visible), cliente:cliente_id(nombre)')
+    .eq('estado', 'activo')
+    .order('fecha_negocio', { ascending: false })
+    .order('fecha', { ascending: false })
+    .limit(100);
+  if (plantaId) q = q.eq('planta_id', plantaId);
+  if (puntoId) q = q.eq('punto_cobro_id', puntoId);
+  if (recId) q = q.eq('cobrado_por', recId);
+
+  cont.innerHTML = `<div class="skel" style="padding:16px">Cargando pagos…</div>`;
+  const { data, error } = await q;
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar los pagos.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  const filas = data || [];
+  if (!filas.length) {
+    cont.innerHTML = `<div class="empty">No hay pagos con esos filtros.</div>`;
+    return;
+  }
+
+  const totalVes = filas.reduce((a, p) => a + Number(p.monto_ves || 0), 0);
+  const totalUsd = filas.reduce((a, p) => a + (Number(p.tasa_cambio) > 0 ? Number(p.monto_ves) / Number(p.tasa_cambio) : 0), 0);
+
+  cont.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Fecha</th><th>Venta</th><th>Cliente</th><th>Punto de cobro</th><th>Recaudador</th><th>Forma</th><th>Monto Bs</th><th>Monto $</th></tr></thead>
+        <tbody>${filas.map(p => `<tr>
+          <td data-label="Fecha">${fmtFechaCorta(p.fecha_negocio)}</td>
+          <td data-label="Venta">${escapar(p.venta ? (p.venta.numero_visible || '') : '—')}</td>
+          <td data-label="Cliente">${escapar(p.cliente ? p.cliente.nombre : '—')}</td>
+          <td data-label="Punto de cobro">${p.punto ? escapar(p.punto.nombre) + ' (' + escapar(p.punto.codigo) + ')' : '<span class="badge off">Sin punto</span>'}</td>
+          <td data-label="Recaudador">${escapar(p.recaudador ? p.recaudador.nombre : '—')}</td>
+          <td data-label="Forma">${escapar(METODO_PAGO[p.metodo] || p.metodo || '—')}</td>
+          <td data-label="Monto Bs">Bs ${fmtNum(p.monto_ves, 2)}</td>
+          <td data-label="Monto $">$ ${fmtNum(Number(p.tasa_cambio) > 0 ? Number(p.monto_ves) / Number(p.tasa_cambio) : 0, 2)}</td>
+        </tr>`).join('')}</tbody>
+      </table>
+    </div>
+    <p class="hint" style="padding:12px 16px 16px">${filas.length} pago(s) · Bs ${fmtNum(totalVes, 2)} · $ ${fmtNum(totalUsd, 2)}</p>`;
+}
+
+function engancharFiltrosPagos() {
+  ['#pagos-planta', '#pagos-punto', '#pagos-recaudador'].forEach(id => {
+    const el = $(id);
+    if (el) el.addEventListener('change', cargarPagos);
+  });
 }
 
 function saldoDeVenta(v) {
@@ -2587,6 +2679,17 @@ const REPORTES = {
     ],
     sumas: ['litros']
   },
+  cobros: {
+    titulo: 'Cobros por punto y recaudador',
+    detalle: 'Cuánto se cobró cada día, por planta, por punto de cobro y por quién lo cobró.',
+    cobros: true,
+    columnas: [
+      ['fecha', 'Fecha', 'fecha'], ['planta', 'Planta'], ['punto', 'Punto de cobro'],
+      ['recaudador', 'Recaudador'], ['pagos', 'Pagos', 'entero'],
+      ['total_ves', 'Total Bs', 'money2'], ['total_usd', 'Total USD', 'money']
+    ],
+    sumas: ['pagos', 'total_ves', 'total_usd']
+  },
   cierre: {
     titulo: 'Cierre diario por planta',
     detalle: 'Cómo cerró cada planta: ventas, efectivo esperado, contado y diferencia.',
@@ -2731,8 +2834,32 @@ async function cargarReporte(clave) {
 
   // El reporte de salidas sin factura se filtra ademas por planta y por motivo.
   const fdiv = $('#rep-filtros');
+  if (r.cobros) {
+    if (!estado.gente) {
+      const { data: gente } = await sb.from('usuario').select('id, nombre').order('nombre');
+      estado.gente = gente || [];
+    }
+    if (!estado.puntosLista) {
+      const { data: pts } = await sb.from('punto_cobro').select('id, nombre, codigo').eq('activo', true).order('nombre');
+      estado.puntosLista = pts || [];
+    }
+  }
   if (fdiv) {
-    if (!r.salidas) fdiv.innerHTML = '';
+    if (r.cobros) {
+      estado.cobFiltro = estado.cobFiltro || { planta: '', punto: '', recaudador: '' };
+      const f = estado.cobFiltro;
+      fdiv.innerHTML = `<div class="fila-doble" style="margin-top:10px">
+        <div><label for="rep-cob-planta">Planta</label><select id="rep-cob-planta"><option value="">Todas</option>
+          ${(estado.plantas || []).map(p => `<option value="${p.id}"${f.planta === p.id ? ' selected' : ''}>${escapar(p.nombre)}</option>`).join('')}</select></div>
+        <div><label for="rep-cob-punto">Punto de cobro</label><select id="rep-cob-punto"><option value="">Todos</option>
+          ${(estado.puntosLista || []).map(p => `<option value="${p.id}"${f.punto === p.id ? ' selected' : ''}>${escapar(p.nombre)} (${escapar(p.codigo)})</option>`).join('')}</select></div>
+      </div>
+      <div style="margin-top:10px"><label for="rep-cob-rec">Recaudador</label><select id="rep-cob-rec"><option value="">Todos</option>
+        ${(estado.gente || []).map(u => `<option value="${u.id}"${f.recaudador === u.id ? ' selected' : ''}>${escapar(u.nombre)}</option>`).join('')}</select></div>`;
+      fdiv.querySelector('#rep-cob-planta').addEventListener('change', (e) => { f.planta = e.target.value; cargarReporte(clave); });
+      fdiv.querySelector('#rep-cob-punto').addEventListener('change', (e) => { f.punto = e.target.value; cargarReporte(clave); });
+      fdiv.querySelector('#rep-cob-rec').addEventListener('change', (e) => { f.recaudador = e.target.value; cargarReporte(clave); });
+    } else if (!r.salidas) fdiv.innerHTML = '';
     else {
       estado.salFiltro = estado.salFiltro || { planta: '', motivo: '' };
       fdiv.innerHTML = `<div class="fila-doble" style="margin-top:10px">
@@ -2820,6 +2947,16 @@ async function cargarReporte(clave) {
         });
       }
     }
+  } else if (r.cobros) {
+    const f = estado.cobFiltro || {};
+    const res = await sb.rpc('fn_reporte_cobros', {
+      p_desde: desde, p_hasta: hasta,
+      p_planta_id: f.planta || null,
+      p_punto_cobro_id: f.punto || null,
+      p_recaudador_id: f.recaudador || null
+    });
+    filas = res.data || [];
+    error = res.error;
   } else if (r.rpc === 'fn_liquidacion_semanal') {
     // la función liquida por semana: se parte el rango en semanas y se suman
     const acumulado = new Map();
@@ -3826,7 +3963,7 @@ async function cargarRendiciones() {
   if (!cont) return;
 
   const { data, error } = await sb.from('rendicion')
-    .select('id, fecha, monto_esperado_ves, monto_entregado_ves, diferencia_ves, estado, observaciones, planta:planta_id(nombre), chofer:chofer_id(nombre)')
+    .select('id, fecha, monto_esperado_ves, monto_entregado_ves, diferencia_ves, estado, observaciones, planta:planta_id(nombre), chofer:chofer_id(nombre), punto:punto_cobro_id(nombre, codigo)')
     .order('fecha', { ascending: false })
     .limit(200);
 
@@ -3843,10 +3980,11 @@ async function cargarRendiciones() {
   cont.innerHTML = `
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Fecha</th><th>Planta</th><th>Chofer</th><th>Esperado</th><th>Entregado</th><th>Diferencia</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Planta</th><th>Punto de cobro</th><th>Chofer</th><th>Esperado</th><th>Entregado</th><th>Diferencia</th><th>Estado</th></tr></thead>
         <tbody>${filas.map(r => `<tr>
           <td data-label="Fecha">${fmtFechaCorta(r.fecha)}</td>
           <td data-label="Planta">${escapar(r.planta ? r.planta.nombre : '—')}</td>
+          <td data-label="Punto de cobro">${r.punto ? escapar(r.punto.nombre) + ' (' + escapar(r.punto.codigo) + ')' : '—'}</td>
           <td data-label="Chofer">${escapar(r.chofer ? r.chofer.nombre : '—')}</td>
           <td data-label="Esperado">Bs ${fmtNum(r.monto_esperado_ves, 2)}</td>
           <td data-label="Entregado">Bs ${fmtNum(r.monto_entregado_ves, 2)}</td>
@@ -3875,7 +4013,24 @@ async function abrirModalRendicion() {
   $('#rend-monto').value = '';
   $('#rend-observaciones').value = '';
   $('#rend-error').hidden = true;
+
+  // El punto de cobro es opcional: sólo aparece si el usuario tiene puntos en la planta.
+  await cargarPuntosRendicion();
+  const selPlanta = $('#rend-planta');
+  if (selPlanta) selPlanta.onchange = cargarPuntosRendicion;
+
   $('#dlg-rendicion').showModal();
+}
+
+async function cargarPuntosRendicion() {
+  const sel = $('#rend-punto');
+  if (!sel) return;
+  const plantaId = $('#rend-planta') ? $('#rend-planta').value : '';
+  sel.innerHTML = '<option value="">Sin punto</option>';
+  if (!plantaId) return;
+  const { data } = await sb.rpc('fn_puntos_de_usuario', { p_planta_id: plantaId });
+  (data || []).forEach(p => sel.insertAdjacentHTML('beforeend',
+    `<option value="${p.id}">${escapar(p.nombre)} (${escapar(p.codigo)})</option>`));
 }
 
 async function guardarRendicion() {
@@ -3894,7 +4049,8 @@ async function guardarRendicion() {
     p_fecha: $('#rend-fecha').value || hoyISO(),
     p_monto_entregado_ves: monto,
     p_chofer_id: $('#rend-chofer').value || null,
-    p_observaciones: $('#rend-observaciones').value.trim() || null
+    p_observaciones: $('#rend-observaciones').value.trim() || null,
+    p_punto_cobro_id: ($('#rend-punto') && $('#rend-punto').value) || null
   });
 
   btn.disabled = false; btn.textContent = 'Registrar';
