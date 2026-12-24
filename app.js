@@ -2406,7 +2406,7 @@ async function cargarCaja() {
     sb.from('caja_apertura').select('id, planta_id, punto_cobro_id, monto_inicial_ves, abierta_en, punto:punto_cobro_id(nombre, codigo)').eq('fecha', fecha),
     sb.from('cierre_planta').select('id, planta_id, punto_cobro_id, estado, diferencia_ves, total_efectivo_esperado_ves, total_efectivo_contado_ves, total_ventas_usd, total_ventas_ves, justificacion').eq('fecha', fecha),
     sb.from('venta').select('planta_id, monto_usd, monto_ves, condicion_pago, retencion_iva_ves').eq('fecha_negocio', fecha).eq('estado', 'emitida'),
-    sb.from('cierre_general').select('id, fecha, estado, diferencia_ves, total_ventas_usd, total_ventas_ves').eq('fecha', fecha).maybeSingle(),
+    sb.from('cierre_general').select('id, fecha, punto_cobro_id, estado, diferencia_ves, total_ventas_usd, total_ventas_ves').eq('fecha', fecha),
     sb.from('v_salidas_sin_factura').select('planta_id, litros, cilindros, motivo_nombre, estado').eq('fecha_negocio', fecha)
   ]);
 
@@ -2416,7 +2416,9 @@ async function cargarCaja() {
     cierres: cierres || [],
     ventas: ventasDia || [],
     salidas: salidasDia || [],
-    general: general || null
+    generales: general || [],
+    // El cierre general de la empresa es el que no tiene punto.
+    general: (general || []).find(x => !x.punto_cobro_id) || null
   };
 
   const filas = (estado.plantas || []).map(p => {
@@ -2505,7 +2507,8 @@ async function cargarCaja() {
       ${estado.esAdmin && g && g.estado === 'cerrado' ? `<button class="btn btn-outline" id="btn-reabrir-general">Reabrir cierre general</button>` : ''}
       ${estado.esAdmin && (!g || g.estado !== 'cerrado') ? `<button class="btn btn-primary" id="btn-cerrar-general">Cerrar el día</button>` : ''}
     </div>
-    <p class="hint" style="padding:0 16px 16px">Sólo se puede cerrar cuando las cuatro plantas están cerradas.</p>`;
+    <p class="hint" style="padding:0 16px 16px">Sólo se puede cerrar cuando las cuatro plantas están cerradas.</p>
+    ${bloqueGeneralPorPunto()}`;
 
   if (estado.esAdmin && $('#btn-cerrar-general')) {
     $('#btn-cerrar-general').addEventListener('click', cerrarGeneral);
@@ -2513,6 +2516,44 @@ async function cargarCaja() {
   if (estado.esAdmin && $('#btn-reabrir-general')) {
     $('#btn-reabrir-general').addEventListener('click', () => reabrirCierreGeneral(g.id));
   }
+  gen.querySelectorAll('button[data-cerrar-general-punto]').forEach(b =>
+    b.addEventListener('click', () => cerrarGeneralPunto(b.dataset.cerrarGeneralPunto, b.dataset.nombre || '')));
+}
+
+/* Cierre general por punto de cobro: sirve para la empresa que cierra oficina
+   por oficina. Sólo pide las plantas que abrieron ese punto ese día. */
+function bloqueGeneralPorPunto() {
+  const ap = (estado.caja.aperturas || []).filter(a => a.punto_cobro_id);
+  if (!ap.length) return '';
+  const porPunto = new Map();
+  ap.forEach(a => {
+    if (!porPunto.has(a.punto_cobro_id)) porPunto.set(a.punto_cobro_id, { nombre: a.punto ? a.punto.nombre + ' (' + a.punto.codigo + ')' : 'Punto', plantas: [] });
+    porPunto.get(a.punto_cobro_id).plantas.push(a.planta_id);
+  });
+  const filas = Array.from(porPunto.entries()).map(([id, info]) => {
+    const cerradas = info.plantas.filter(pid =>
+      (estado.caja.cierres || []).some(c => c.planta_id === pid && c.punto_cobro_id === id && c.estado === 'cerrado')).length;
+    const total = info.plantas.length;
+    const gen = (estado.caja.generales || []).find(x => x.punto_cobro_id === id);
+    const cerrado = gen && gen.estado === 'cerrado';
+    return `<div class="tanque-sub" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px">
+      <span>${escapar(info.nombre)} · ${cerradas} de ${total} planta(s) cerrada(s)${cerrado ? ' · día cerrado, ventas $ ' + fmtNum(gen.total_ventas_usd, 2) : ''}</span>
+      ${cerrado ? '' : `<button class="btn btn-sm ${cerradas === total ? 'btn-primary' : 'btn-outline'}" data-cerrar-general-punto="${id}" data-nombre="${escapar(info.nombre)}"${cerradas === total ? '' : ' disabled'}>Cerrar día del punto</button>`}
+    </div>`;
+  }).join('');
+  return `<div style="padding:0 16px 16px">
+    <div class="tanque-sub" style="font-weight:600">Cierre por punto de cobro</div>
+    ${filas}
+    <p class="hint" style="margin-top:6px">Cada punto se cierra cuando están cerradas todas las plantas que lo abrieron ese día. El cierre de la empresa de arriba sigue pidiendo las cuatro plantas.</p>
+  </div>`;
+}
+
+async function cerrarGeneralPunto(puntoId, nombre) {
+  if (!window.confirm('¿Cerrar el día del punto ' + nombre + '? Se bloquea si falta una planta que abrió ese punto.')) return;
+  const { error } = await sb.rpc('fn_cerrar_general', { p_fecha: estado.caja.fecha, p_punto_cobro_id: puntoId });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Día cerrado para ' + nombre + '.');
+  cargarCaja();
 }
 
 
