@@ -2226,7 +2226,7 @@ async function cargarPagos() {
         </tr>`).join('')}</tbody>
       </table>
     </div>
-    <p class="hint" style="padding:12px 16px 16px">${filas.length} pago(s) · Bs ${fmtNum(totalVes, 2)} · $ ${fmtNum(totalUsd, 2)}</p>`;
+    <p class="hint" style="padding:12px 16px 16px">${filas.length} pago(s) listados, de todas las fechas · Bs ${fmtNum(totalVes, 2)} · $ ${fmtNum(totalUsd, 2)}. El reporte "Cobros por punto y recaudador" suma sólo el rango de fechas que elijas.</p>`;
 }
 
 function engancharFiltrosPagos() {
@@ -2393,8 +2393,8 @@ async function cargarCaja() {
   const fecha = $('#caja-fecha').value || hoyISO();
 
   const [{ data: aperturas }, { data: cierres }, { data: ventasDia }, { data: general }, { data: salidasDia }] = await Promise.all([
-    sb.from('caja_apertura').select('id, planta_id, monto_inicial_ves, abierta_en').eq('fecha', fecha),
-    sb.from('cierre_planta').select('id, planta_id, estado, diferencia_ves, total_efectivo_esperado_ves, total_efectivo_contado_ves, total_ventas_usd, total_ventas_ves, justificacion').eq('fecha', fecha),
+    sb.from('caja_apertura').select('id, planta_id, punto_cobro_id, monto_inicial_ves, abierta_en, punto:punto_cobro_id(nombre, codigo)').eq('fecha', fecha),
+    sb.from('cierre_planta').select('id, planta_id, punto_cobro_id, estado, diferencia_ves, total_efectivo_esperado_ves, total_efectivo_contado_ves, total_ventas_usd, total_ventas_ves, justificacion').eq('fecha', fecha),
     sb.from('venta').select('planta_id, monto_usd, monto_ves, condicion_pago, retencion_iva_ves').eq('fecha_negocio', fecha).eq('estado', 'emitida'),
     sb.from('cierre_general').select('id, fecha, estado, diferencia_ves, total_ventas_usd, total_ventas_ves').eq('fecha', fecha).maybeSingle(),
     sb.from('v_salidas_sin_factura').select('planta_id, litros, cilindros, motivo_nombre, estado').eq('fecha_negocio', fecha)
@@ -2410,8 +2410,11 @@ async function cargarCaja() {
   };
 
   const filas = (estado.plantas || []).map(p => {
-    const ap = estado.caja.aperturas.find(a => a.planta_id === p.id);
-    const ci = estado.caja.cierres.find(c => c.planta_id === p.id);
+    const aps = estado.caja.aperturas.filter(a => a.planta_id === p.id);
+    const ap = aps[0] || null;
+    const apInicial = aps.reduce((a, x) => a + Number(x.monto_inicial_ves || 0), 0);
+    // La tarjeta es de la planta: el cierre de un punto se muestra aparte, no acá.
+    const ci = estado.caja.cierres.find(c => c.planta_id === p.id && !c.punto_cobro_id);
     const ventasP = estado.caja.ventas.filter(v => v.planta_id === p.id);
     const totalUsd = ventasP.reduce((s, v) => s + Number(v.monto_usd || 0), 0);
     const contadoVes = ventasP.filter(v => v.condicion_pago === 'contado')
@@ -2460,12 +2463,13 @@ async function cargarCaja() {
       ${retenidoVes > 0 ? `<div class="tanque-sub">IVA retenido por clientes: Bs ${fmtNum(retenidoVes, 2)} (no entra a caja)</div>` : ''}
       ${salidasLitros > 0 ? `<div class="tanque-sub">Salidas sin factura: ${fmtNum(salidasLitros, 3)} L${salidasCil > 0 ? ` · ${fmtNum(salidasCil, 0)} cilindro(s)` : ''} (${escapar(salidasMotivos)})</div>` : ''}
       ${salidasPend > 0 ? `<div class="tanque-sub" style="font-weight:600">${salidasPend} salida(s) pendiente(s) de autorizar (no cuentan todavía)</div>` : ''}
-      <div class="tanque-sub">Apertura: Bs ${fmtNum(ap ? ap.monto_inicial_ves : 0, 2)}</div>
+      <div class="tanque-sub">Apertura: Bs ${fmtNum(apInicial, 2)}</div>
       ${ci ? `<div class="tanque-sub">Esperado Bs ${fmtNum(ci.total_efectivo_esperado_ves, 2)} · contado Bs ${fmtNum(ci.total_efectivo_contado_ves, 2)}</div>
               <div class="tanque-sub">Diferencia Bs ${fmtNum(ci.diferencia_ves, 2)}</div>
               <div class="tanque-sub">De dónde sale el esperado: apertura Bs ${fmtNum(ap ? ap.monto_inicial_ves : 0, 2)} + efectivo de caja Bs ${fmtNum(ci.total_efectivo_caja_ves, 2)} + rendiciones Bs ${fmtNum(ci.total_rendido_ves, 2)} = Bs ${fmtNum(ci.total_efectivo_esperado_ves, 2)}</div>
               <div class="tanque-sub">Efectivo de caja = los ${ventasP.length ? '' : ''}pagos en efectivo del día registrados en esta planta.</div>` : ''}
       <div class="acciones" style="margin-top:10px">${acciones.join('')}</div>
+      ${bloquePuntos(p, aps)}
     </div>`;
   }).join('');
 
@@ -2477,6 +2481,8 @@ async function cargarCaja() {
     b.addEventListener('click', () => cerrarPlanta(b.dataset.cerrar)));
   cont.querySelectorAll('button[data-reabrir]').forEach(b =>
     b.addEventListener('click', () => reabrirCierre(b.dataset.reabrir)));
+  cont.querySelectorAll('button[data-cerrar-punto]').forEach(b =>
+    b.addEventListener('click', () => cerrarPunto(b.dataset.cerrarPunto, b.dataset.punto)));
 
   const gen = $('#caja-general');
   const g = estado.caja.general;
@@ -2577,6 +2583,50 @@ async function abrirCaja(plantaId) {
     toast('Caja abierta.');
     cargarCaja();
   });
+}
+
+function bloquePuntos(planta, aps) {
+  const conPunto = (aps || []).filter(a => a.punto_cobro_id);
+  if (!conPunto.length) return '';
+  const filas = conPunto.map(a => {
+    const ci = (estado.caja.cierres || []).find(c => c.planta_id === planta.id && c.punto_cobro_id === a.punto_cobro_id);
+    const cerrado = ci && ci.estado === 'cerrado';
+    const nombre = a.punto ? a.punto.nombre + ' (' + a.punto.codigo + ')' : 'Punto de cobro';
+    return `<div class="tanque-sub" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px">
+      <span>${escapar(nombre)} · apertura Bs ${fmtNum(a.monto_inicial_ves, 2)}${cerrado ? ' · cerrado, diferencia Bs ' + fmtNum(ci.diferencia_ves, 2) : ''}</span>
+      ${cerrado ? '' : `<button class="btn btn-sm btn-outline" data-cerrar-punto="${planta.id}" data-punto="${a.punto_cobro_id}">Cerrar punto</button>`}
+    </div>`;
+  }).join('');
+  return `<div style="margin-top:12px;border-top:1px solid var(--borde,#e5e7eb);padding-top:8px">
+    <div class="tanque-sub" style="font-weight:600">Puntos de cobro abiertos hoy</div>
+    ${filas}</div>`;
+}
+
+async function cerrarPunto(plantaId, puntoId) {
+  const contado = window.prompt('Efectivo contado en ese punto de cobro (bolívares)', '0');
+  if (contado === null) return;
+  const valor = parseFloat(contado || '0');
+  if (isNaN(valor) || valor < 0) { toast('Monto inválido.', 'err'); return; }
+  const justificacion = window.prompt('Si hay diferencia, escribe la justificación (mínimo 10 caracteres). Si no hay diferencia, deja vacío.', '');
+  if (justificacion === null) return;
+
+  const { data, error } = await sb.rpc('fn_cerrar_planta', {
+    p_planta_id: plantaId,
+    p_fecha: estado.caja.fecha,
+    p_efectivo_contado_ves: valor,
+    p_justificacion: justificacion.trim() ? justificacion.trim() : null,
+    p_punto_cobro_id: puntoId
+  });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  const fila = Array.isArray(data) ? data[0] : data;
+  if (fila && fila.estado_cierre === 'cerrado') {
+    toast('Punto cerrado. Diferencia Bs ' + fmtNum(fila.diferencia, 2) + '.');
+  } else if (fila) {
+    toast('Quedó con diferencia de Bs ' + fmtNum(fila.diferencia, 2) + ' sin justificar: no cierra.', 'err');
+  } else {
+    toast('Punto cerrado.');
+  }
+  cargarCaja();
 }
 
 async function cerrarPlanta(plantaId) {
