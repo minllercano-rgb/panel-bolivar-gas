@@ -2531,6 +2531,11 @@ async function abrirCaja(plantaId) {
   // Cada oficina abre su propia caja: se elige el punto de cobro.
   const { data: puntos } = await sb.rpc('fn_puntos_de_usuario', { p_planta_id: plantaId });
   const lista = puntos || [];
+  // Una planta sin puntos de cobro abre la caja a nombre de la planta: si no,
+  // nunca podría abrir ni cerrar su día.
+  const { data: puntosPlanta } = await sb.from('punto_cobro')
+    .select('id').eq('planta_id', plantaId).eq('activo', true);
+  const sinPuntos = (puntosPlanta || []).length === 0;
   const planta = (estado.plantas || []).find(p => p.id === plantaId);
 
   const dlg = document.createElement('dialog');
@@ -2548,14 +2553,16 @@ async function abrirCaja(plantaId) {
                ${lista.map(p => `<option value="${p.id}">${escapar(p.nombre)} (${escapar(p.codigo)})</option>`).join('')}
              </select>
              <p class="hint">Solo aparecen los puntos que tenés asignados en esta planta.</p>`
-          : `<p class="hint">No tenés puntos de cobro asignados en esta planta. Pedile al administrador que te los asigne antes de cobrar.</p>`}
+          : sinPuntos
+            ? `<p class="hint">Esta planta no tiene puntos de cobro: la caja se abre a nombre de la planta.</p>`
+            : `<p class="hint">No tenés puntos de cobro asignados en esta planta. Pedile al administrador que te los asigne antes de cobrar.</p>`}
         <label for="ca-monto">Monto inicial en caja (bolívares)</label>
         <input id="ca-monto" type="number" min="0" step="0.01" value="0">
         <p id="ca-error" class="error" role="alert" hidden></p>
       </div>
       <div class="modal-foot">
         <button type="button" class="btn btn-outline" data-cerrar>Cancelar</button>
-        <button type="button" class="btn btn-primary" id="ca-abrir"${lista.length ? '' : ' disabled'}>Abrir caja</button>
+        <button type="button" class="btn btn-primary" id="ca-abrir"${(lista.length || sinPuntos) ? '' : ' disabled'}>Abrir caja</button>
       </div>
     </form>`;
   document.body.appendChild(dlg);
