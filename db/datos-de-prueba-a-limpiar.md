@@ -88,3 +88,5 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 - Serie **GLOBAL** en `fiscal_serie`: prefijo 00-, rango 1 a 10000, siguiente 19, activa, sin planta (es de toda la empresa). Es la que manda para el aviso y el bloqueo.
 - Serie de prueba **PRUEBA-RANGO** (rango 1 a 3): quedó **inactiva**; sirvió para probar el bloqueo al agotarse.
 - Se creó y borró un documento fiscal de prueba (número 999999) para verificar que el contador se corrige solo cuando el proveedor devuelve otro control. El contador quedó devuelto a 19.
+- **Caja de prueba del 30/11/2026** (Unare): dos aperturas, una por punto (ADM con Bs 100 y COM con Bs 50), cerradas por punto y después la planta entera con Bs 150. Esperado 150, contado 150, diferencia 0. Queda en `caja_apertura` y `cierre_planta` de ese día, que no tiene ventas.
+- **Caja de Caicara del 23/12**: abierta desde el panel con Bs 0 al probar la apertura. Si queda abierta, se cierra desde Caja con 0 (diferencia 0).
