@@ -91,3 +91,8 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 - **Caja de prueba del 30/11/2026** (Unare): dos aperturas, una por punto (ADM con Bs 100 y COM con Bs 50), cerradas por punto y después la planta entera con Bs 150. Esperado 150, contado 150, diferencia 0. Queda en `caja_apertura` y `cierre_planta` de ese día, que no tiene ventas.
 - **Caja de Caicara del 23/12**: abierta desde el panel con Bs 0 al probar la apertura. Si queda abierta, se cierra desde Caja con 0 (diferencia 0).
 - **Caja de prueba del 28/11/2026** (Unare): abierta desde el panel con el diálogo nuevo, punto **Administracion/ADM**, Bs 0. Queda **abierta**; se cierra desde Caja con 0 (diferencia 0). Ese día no tiene ventas ni tasa de cambio.
+
+## 23/12/2026 · Rendición por punto y reporte de cobros (migración 3.26)
+- **Rendición de prueba** del 28/11/2026 en Unare, punto **Administracion/ADM**, Bs 50 entregados, sin chofer, registrada desde el panel. Se puede anular desde Rendiciones cuando ya no haga falta.
+- **Cierres de prueba del 28/11/2026 (Unare)**: uno del punto ADM y otro de la planta entera, los dos con contado Bs 50, esperado Bs 50 y diferencia 0. Sirvieron para comprobar que la rendición se cuenta una sola vez en el punto y en la planta. Ese día no tiene ventas.
+- Pagos del 23/12 en Unare: quedaron **sin punto** porque se registraron antes del trigger que lo llena. No es un error del sistema; los pagos nuevos llevan punto.
