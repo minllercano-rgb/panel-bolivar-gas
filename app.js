@@ -2218,7 +2218,7 @@ async function cargarPagos() {
           <td data-label="Fecha">${fmtFechaCorta(p.fecha_negocio)}</td>
           <td data-label="Venta">${escapar(p.venta ? (p.venta.numero_visible || '') : '—')}</td>
           <td data-label="Cliente">${escapar(p.cliente ? p.cliente.nombre : '—')}</td>
-          <td data-label="Punto de cobro">${p.punto ? escapar(p.punto.nombre) + ' (' + escapar(p.punto.codigo) + ')' : '<span class="badge off">Sin punto</span>'}</td>
+          <td data-label="Punto de cobro">${p.punto ? escapar(p.punto.nombre) + ' (' + escapar(p.punto.codigo) + ')' : '<span class="badge neutral">Sin punto</span>'}</td>
           <td data-label="Recaudador">${escapar(p.recaudador ? p.recaudador.nombre : '—')}</td>
           <td data-label="Forma">${escapar(METODO_PAGO[p.metodo] || p.metodo || '—')}</td>
           <td data-label="Monto Bs">Bs ${fmtNum(p.monto_ves, 2)}</td>
@@ -2784,7 +2784,7 @@ function pintarReportes() {
     <div class="view-head">
       <div>
         <h1>Reportes</h1>
-        <p>Los cinco informes del día a día, por rango de fechas.</p>
+        <p>Los informes del día a día, por rango de fechas.</p>
       </div>
     </div>
     ${avisoSinPerfil()}
@@ -2840,7 +2840,7 @@ async function cargarReporte(clave) {
       estado.gente = gente || [];
     }
     if (!estado.puntosLista) {
-      const { data: pts } = await sb.from('punto_cobro').select('id, nombre, codigo').eq('activo', true).order('nombre');
+      const { data: pts } = await sb.from('punto_cobro').select('id, nombre, codigo, planta:planta_id(nombre)').eq('activo', true).order('nombre');
       estado.puntosLista = pts || [];
     }
   }
@@ -2852,7 +2852,7 @@ async function cargarReporte(clave) {
         <div><label for="rep-cob-planta">Planta</label><select id="rep-cob-planta"><option value="">Todas</option>
           ${(estado.plantas || []).map(p => `<option value="${p.id}"${f.planta === p.id ? ' selected' : ''}>${escapar(p.nombre)}</option>`).join('')}</select></div>
         <div><label for="rep-cob-punto">Punto de cobro</label><select id="rep-cob-punto"><option value="">Todos</option>
-          ${(estado.puntosLista || []).map(p => `<option value="${p.id}"${f.punto === p.id ? ' selected' : ''}>${escapar(p.nombre)} (${escapar(p.codigo)})</option>`).join('')}</select></div>
+          ${(estado.puntosLista || []).map(p => `<option value="${p.id}"${f.punto === p.id ? ' selected' : ''}>${escapar(p.nombre)} (${escapar(p.codigo)})${p.planta ? ' · ' + escapar(p.planta.nombre) : ''}</option>`).join('')}</select></div>
       </div>
       <div style="margin-top:10px"><label for="rep-cob-rec">Recaudador</label><select id="rep-cob-rec"><option value="">Todos</option>
         ${(estado.gente || []).map(u => `<option value="${u.id}"${f.recaudador === u.id ? ' selected' : ''}>${escapar(u.nombre)}</option>`).join('')}</select></div>`;
