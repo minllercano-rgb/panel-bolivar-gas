@@ -100,3 +100,7 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 ## 23/12/2026 · Cerrar por punto desde el panel y rechazo sin caja
 - **Caja abierta del 29/11/2026 (Unare, punto Comercio/COM)**, Bs 0, cerrada desde el panel con contado Bs 0 (diferencia 0) para probar el botón "Cerrar punto". Ese día ya tenía la caja del punto ADM.
 - **Caja abierta del 27/11/2026 (Unare, sin punto)**, Bs 0, abierta sólo para probar el rechazo: sin caja en un punto de cobro, el sistema no deja cobrar ("No hay caja abierta en un punto de cobro para quien cobra"). No se registró ningún pago. Se puede cerrar desde Caja con 0.
+
+## 24/12/2026 · Comprobante de exento y cierre general por punto (migraciónes 3.27 y 3.28)
+- **segmento.exento**: el segmento comunal quedó marcado como exento, con la condición "Cliente del segmento comunal". La **base legal está vacía a propósito**: falta que el usuario o su contador digan el artículo exacto. Se carga en `segmento.base_legal_exencion` y sale impresa sin tocar código.
+- **Cierre general de prueba del 29/11/2026, punto Comercio (COM)**: creado desde el botón nuevo para probar el cierre por punto. Ventas $ 0,00, esperado Bs 0,00, contado Bs 0,00. El cierre general de la empresa del 23/12 no se tocó.
