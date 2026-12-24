@@ -1965,7 +1965,7 @@ async function abrirComprobante(ventaId) {
   $('#dlg-comprobante').showModal();
 
   const { data: v, error } = await sb.from('venta')
-    .select('id, numero_visible, fecha_negocio, fecha, tipo, condicion_pago, monto_usd, monto_ves, tasa_cambio, estado, retencion_pct, retencion_iva_usd, retencion_iva_ves,' +
+    .select('id, numero_visible, fecha_negocio, fecha, tipo, condicion_pago, monto_usd, monto_ves, tasa_cambio, estado, retencion_pct, retencion_iva_usd, retencion_iva_ves, exento, exencion_condicion, exencion_base_legal, exencion_origen,' +
             'cliente:cliente_id(nombre, codigo, rif, cedula, direccion, correo, telefono, segmento:segmento_id(codigo, exento, condicion_exencion, base_legal_exencion)),' +
             'planta:planta_id(nombre, direccion, telefono, empresa:empresa_id(nombre, rif, direccion, telefono))')
     .eq('id', ventaId).single();
@@ -1998,11 +1998,11 @@ async function abrirComprobante(ventaId) {
   const tasa = Number(v.tasa_cambio || 0);
   const seg = (v.cliente && v.cliente.segmento) || null;
   const comercial = !!seg && seg.codigo === 'comercial';
-  // El segmento puede estar marcado como exento de IVA: la venta sale sin IVA y
-  // el comprobante lo dice, con la condición del cliente y su base legal.
-  const exento = !!seg && seg.exento === true;
-  const condicionExencion = (seg && seg.condicion_exencion) || 'Cliente exento de IVA';
-  const baseLegalExencion = (seg && seg.base_legal_exencion) || '';
+  // La venta guarda su propia clasificación de exento (se copia del segmento al
+  // emitir). Se lee de la venta y sólo si viene vacía se cae al segmento.
+  const exento = v.exento === true || (v.exento === null && !!seg && seg.exento === true);
+  const condicionExencion = v.exencion_condicion || (seg && seg.condicion_exencion) || 'Cliente exento de IVA';
+  const baseLegalExencion = v.exencion_base_legal || (seg && seg.base_legal_exencion) || '';
   const alicuota = comercial ? 0.16 : 0;
 
   const filas = (lineas || []).map(l => {
