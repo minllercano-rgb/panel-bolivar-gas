@@ -2565,10 +2565,14 @@ function bloqueGeneralPorPunto() {
     const cerradas = info.plantas.filter(pid =>
       (estado.caja.cierres || []).some(c => c.planta_id === pid && c.punto_cobro_id === id && c.estado === 'cerrado')).length;
     const total = info.plantas.length;
-    const gen = (estado.caja.generales || []).find(x => x.punto_cobro_id === id);
-    const cerrado = gen && gen.estado === 'cerrado';
+    const genPunto = (estado.caja.generales || []).find(x => x.punto_cobro_id === id);
+    const genEmpresa = (estado.caja.generales || []).find(x => !x.punto_cobro_id);
+    // El día del punto queda cerrado por su propio cierre general o porque ya se
+    // cerró el día de la empresa entera: en los dos casos no hay nada más que hacer.
+    const cerrado = (genPunto && genPunto.estado === 'cerrado') || (genEmpresa && genEmpresa.estado === 'cerrado');
+    const fuente = (genPunto && genPunto.estado === 'cerrado') ? genPunto : (genEmpresa && genEmpresa.estado === 'cerrado' ? genEmpresa : null);
     return `<div class="tanque-sub" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px">
-      <span>${escapar(info.nombre)} · ${cerradas} de ${total} planta(s) cerrada(s)${cerrado ? ' · día cerrado, ventas $ ' + fmtNum(gen.total_ventas_usd, 2) : ''}</span>
+      <span>${escapar(info.nombre)} · ${cerradas} de ${total} planta(s) cerrada(s)${cerrado ? ' · día cerrado' + (fuente === genEmpresa ? ' (cierre general de la empresa)' : '') + ', ventas $ ' + fmtNum(fuente.total_ventas_usd, 2) : ''}</span>
       ${cerrado ? '' : `<button class="btn btn-sm ${cerradas === total ? 'btn-primary' : 'btn-outline'}" data-cerrar-general-punto="${id}" data-nombre="${escapar(info.nombre)}"${cerradas === total ? '' : ' disabled'}>Cerrar día del punto</button>`}
     </div>`;
   }).join('');
