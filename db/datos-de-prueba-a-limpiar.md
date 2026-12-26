@@ -108,3 +108,7 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 ## 26/12/2026 · Limpieza previa a la prueba del día
 - **Caja de Unare del 24/12 en el punto ADM** (Bs 0, abierta desde el 23/12 al probar el diálogo, sin ventas ni pagos): cerrada con contado Bs 0, diferencia 0. También se cerró el día de Unare del 24/12 con Bs 0. Las otras plantas nunca abrieron el 24/12, así que ese día no tiene cierre general.
 - El 25/12 nunca se abrió. El 26/12 quedó limpio para la prueba.
+
+## 26/12/2026 · Ajuste de apertura del tanque de Unare
+- **Ajuste de −29.374,823 litros** en el tanque TQ-UNARE, motivo "ajuste por prueba de hoy", tipo corrección, 10:05 del 26/12. Dejó el tanque en **31.782,302 litros = 8.396 galones**, que es como arrancó el día según el usuario. El kardex del día tiene esa única línea.
+- No se borró ni se reescribió ningún movimiento anterior: el ajuste es una línea nueva.
