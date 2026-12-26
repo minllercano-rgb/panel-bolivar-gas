@@ -1584,7 +1584,7 @@ async function cargarVentas() {
 
   const { data, error } = await sb
     .from('venta')
-    .select('id, numero_visible, fecha_negocio, tipo, condicion_pago, monto_usd, monto_ves, estado, retencion_pct, retencion_iva_usd, retencion_iva_ves, cliente:cliente_id(nombre, codigo), planta:planta_id(nombre), documento_fiscal(id, tipo, estado, numero_documento, numero_control), retencion_iva(id, porcentaje, comprobante_numero, estado)')
+    .select('id, numero_visible, fecha_negocio, tipo, condicion_pago, monto_usd, monto_ves, estado, ph, ph_motivo, retencion_pct, retencion_iva_usd, retencion_iva_ves, cliente:cliente_id(nombre, codigo), planta:planta_id(nombre), documento_fiscal(id, tipo, estado, numero_documento, numero_control), retencion_iva(id, porcentaje, comprobante_numero, estado)')
     .order('fecha_negocio', { ascending: false })
     .order('numero', { ascending: false })
     .limit(200);
@@ -1596,6 +1596,31 @@ async function cargarVentas() {
   estado.ventas = data || [];
   const b = $('#buscar-venta');
   pintarTablaVentas(b ? b.value : '');
+}
+
+/* PH: el cilindro no pasó la prueba hidrostática. Mientras la venta tenga la
+   marca, la base rechaza facturarla; la salida es devolver el dinero y anular. */
+async function marcarPhVenta(ventaId) {
+  const motivo = window.prompt('Motivo del rechazo PH:', 'PH - no paso la prueba hidrostatica');
+  if (motivo === null) return;
+  const { error } = await sb.rpc('fn_venta_marcar_ph', {
+    p_venta_id: ventaId,
+    p_motivo: motivo.trim() || null
+  });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Venta marcada PH: no se puede facturar hasta devolver el dinero y anularla.');
+  cargarVentas();
+}
+
+async function anularPhVenta(ventaId) {
+  if (!window.confirm('Se devuelve el dinero (se anula el pago) y la venta se anula devolviendo el gas al tanque. ¿Seguir?')) return;
+  const { error } = await sb.rpc('fn_venta_anular_ph', {
+    p_venta_id: ventaId,
+    p_motivo: 'PH - no paso la prueba hidrostatica'
+  });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Pago devuelto y venta anulada: el gas volvió al tanque.');
+  cargarVentas();
 }
 
 function pintarTablaVentas(filtro) {
@@ -1627,8 +1652,8 @@ function pintarTablaVentas(filtro) {
       <td data-label="Fecha">${fmtFechaCorta(v.fecha_negocio)}</td>
       <td data-label="Pago"><span class="badge neutral">${v.condicion_pago === 'credito' ? 'Crédito' : 'Contado'}</span></td>
       <td data-label="Monto">$ ${fmtNum(v.monto_usd, 2)}${retencionDeVenta(v)}</td>
-      <td data-label="Estado"><span class="badge ${v.estado === 'anulada' ? 'off' : ''}">${v.estado === 'anulada' ? 'Anulada' : 'Emitida'}</span></td>
-      <td data-label=""><button class="btn btn-outline btn-sm" data-comprobante="${v.id}">Comprobante</button>${botonRetencion(v)}</td>
+      <td data-label="Estado"><span class="badge ${v.estado === 'anulada' ? 'off' : ''}">${v.estado === 'anulada' ? 'Anulada' : 'Emitida'}</span>${v.ph ? `<span class="badge off" title="${escapar(v.ph_motivo || 'PH - no paso la prueba hidrostatica')}">PH</span>` : ''}</td>
+      <td data-label=""><button class="btn btn-outline btn-sm" data-comprobante="${v.id}">Comprobante</button>${botonRetencion(v)}${v.estado === 'emitida' ? (v.ph ? `<button class="btn btn-primary btn-sm" data-anular-ph="${v.id}">Devolver y anular (PH)</button>` : `<button class="btn btn-outline btn-sm" data-marcar-ph="${v.id}">Marcar PH</button>`) : ''}</td>
       <td data-label="Notas">${notasDeVenta(v)}</td>
     </tr>`).join('');
 
@@ -1643,6 +1668,12 @@ function pintarTablaVentas(filtro) {
 
   cont.querySelectorAll('[data-comprobante]').forEach(btn => {
     btn.addEventListener('click', () => abrirComprobante(btn.getAttribute('data-comprobante')));
+  });
+  cont.querySelectorAll('[data-marcar-ph]').forEach(btn => {
+    btn.addEventListener('click', () => marcarPhVenta(btn.getAttribute('data-marcar-ph')));
+  });
+  cont.querySelectorAll('[data-anular-ph]').forEach(btn => {
+    btn.addEventListener('click', () => anularPhVenta(btn.getAttribute('data-anular-ph')));
   });
   cont.querySelectorAll('[data-nota]').forEach(btn => {
     btn.addEventListener('click', () => emitirNotaFiscal(btn.getAttribute('data-venta'), btn.getAttribute('data-nota'), Number(btn.getAttribute('data-monto') || 0)));
