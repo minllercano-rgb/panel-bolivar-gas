@@ -117,3 +117,8 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 - **UNARE-2026-004851** (VILA ROBERT, granel 5 L, $ 0,75): venta de prueba creada, marcada PH, se intentó facturar y la base la rechazó, después anulada con la función nueva. Quedó **anulada**, con el pago de Bs 710,55 **anulado** y el gas devuelto al tanque. No tiene documento fiscal.
 - **UNARE-2026-004852** (TRES RAICES, granel 5 L, $ 0,75): segunda prueba, esta desde el panel (botón "Marcar PH" y después "Devolver y anular (PH)"). Quedó **anulada**, sin pago asociado, con el gas devuelto. Tampoco tiene documento fiscal.
 - El tanque de Unare quedó igual que antes de las dos pruebas: 2.688,202 litros.
+
+## 26/12/2026 · Cierre del día
+- Cierre del día 26/12 hecho: punto ADM de Unare (esperado Bs 1.000,00, contado Bs 1.000,00, diferencia 0), planta Unare (igual), y el cierre general (ventas $ 4.527,00, diferencia Bs 0,00).
+- **Angostura, Chirica y el punto ATN de Caicara** no tuvieron movimiento: se abrieron y cerraron con Bs 0 para poder cerrar el día general. Queda el registro de que no tuvieron caja.
+- Ese día quedan las dos ventas PH de prueba, anuladas (004851 y 004852).
