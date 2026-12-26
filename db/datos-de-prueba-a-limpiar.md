@@ -112,3 +112,8 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 ## 26/12/2026 · Ajuste de apertura del tanque de Unare
 - **Ajuste de −29.374,823 litros** en el tanque TQ-UNARE, motivo "ajuste por prueba de hoy", tipo corrección, 10:05 del 26/12. Dejó el tanque en **31.782,302 litros = 8.396 galones**, que es como arrancó el día según el usuario. El kardex del día tiene esa única línea.
 - No se borró ni se reescribió ningún movimiento anterior: el ajuste es una línea nueva.
+
+## 26/12/2026 · Rechazo PH (prueba)
+- **UNARE-2026-004851** (VILA ROBERT, granel 5 L, $ 0,75): venta de prueba creada, marcada PH, se intentó facturar y la base la rechazó, después anulada con la función nueva. Quedó **anulada**, con el pago de Bs 710,55 **anulado** y el gas devuelto al tanque. No tiene documento fiscal.
+- **UNARE-2026-004852** (TRES RAICES, granel 5 L, $ 0,75): segunda prueba, esta desde el panel (botón "Marcar PH" y después "Devolver y anular (PH)"). Quedó **anulada**, sin pago asociado, con el gas devuelto. Tampoco tiene documento fiscal.
+- El tanque de Unare quedó igual que antes de las dos pruebas: 2.688,202 litros.
