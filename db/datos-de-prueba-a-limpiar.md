@@ -104,3 +104,7 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 ## 24/12/2026 · Comprobante de exento y cierre general por punto (migraciónes 3.27 y 3.28)
 - **segmento.exento**: el segmento comunal quedó marcado como exento, con la condición "Cliente del segmento comunal". La **base legal está vacía a propósito**: falta que el usuario o su contador digan el artículo exacto. Se carga en `segmento.base_legal_exencion` y sale impresa sin tocar código.
 - **Cierre general de prueba del 29/11/2026, punto Comercio (COM)**: creado desde el botón nuevo para probar el cierre por punto. Ventas $ 0,00, esperado Bs 0,00, contado Bs 0,00. El cierre general de la empresa del 23/12 no se tocó.
+
+## 26/12/2026 · Limpieza previa a la prueba del día
+- **Caja de Unare del 24/12 en el punto ADM** (Bs 0, abierta desde el 23/12 al probar el diálogo, sin ventas ni pagos): cerrada con contado Bs 0, diferencia 0. También se cerró el día de Unare del 24/12 con Bs 0. Las otras plantas nunca abrieron el 24/12, así que ese día no tiene cierre general.
+- El 25/12 nunca se abrió. El 26/12 quedó limpio para la prueba.
