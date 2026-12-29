@@ -122,3 +122,9 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 - Cierre del día 26/12 hecho: punto ADM de Unare (esperado Bs 1.000,00, contado Bs 1.000,00, diferencia 0), planta Unare (igual), y el cierre general (ventas $ 4.527,00, diferencia Bs 0,00).
 - **Angostura, Chirica y el punto ATN de Caicara** no tuvieron movimiento: se abrieron y cerraron con Bs 0 para poder cerrar el día general. Queda el registro de que no tuvieron caja.
 - Ese día quedan las dos ventas PH de prueba, anuladas (004851 y 004852).
+
+## 29/12/2026 · Devoluciones y PH por línea
+- **UNARE-2026-004855** (TRES RAICES, dos líneas: 10 kg × 2 = $ 16,00 y 18 kg × 1 = $ 14,00): se marcó PH la línea de 10 kg y se devolvió. Quedó **emitida por $ 14,00** con documento fiscal 37 por esa línea. La línea 1 quedó devuelta (reembolso $ 16,00 / Bs 15.158,44) y devolvió 39,2 L al tanque.
+- **UNARE-2026-004856** (VILA ROBERT, granel 5 L, $ 0,75 / Bs 710,55): pago en efectivo y **devolución en efectivo por Bs 710,55** con motivo "Devolucion de prueba: PH". Sirvió para probar el cierre con la resta.
+- **Caja del 29/12 en Unare, punto ADM**: abierta con Bs 0 y cerrada con contado Bs 0 (esperado Bs 0,00, diferencia 0). La planta y el día general del 29/12 quedaron **sin cerrar**.
+- La numeración de ventas se corrigió (estaba en 4854 con una venta 4855).
