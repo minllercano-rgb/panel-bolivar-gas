@@ -1623,6 +1623,39 @@ async function anularPhVenta(ventaId) {
   cargarVentas();
 }
 
+/* Devolución: si el dinero salió del cajón se registra como salida de efectivo
+   del punto; si fue reverso del banco, no toca la caja. */
+async function devolverVenta(ventaId) {
+  const monto = window.prompt('Monto a devolver en bolívares:', '');
+  if (monto === null) return;
+  const valor = parseFloat(monto || '0');
+  if (!(valor > 0)) { toast('Monto inválido.', 'err'); return; }
+  const forma = (window.prompt('¿De dónde sale el dinero? Escribe "efectivo" si sale del cajón, o "transferencia" si es reverso del banco.', 'efectivo') || '').trim().toLowerCase();
+  if (!['efectivo', 'transferencia', 'pago_movil', 'tarjeta'].includes(forma)) { toast('Forma inválida.', 'err'); return; }
+  const motivo = window.prompt('Motivo de la devolución:', 'PH - no paso la prueba hidrostatica');
+  if (motivo === null) return;
+  const { error } = await sb.rpc('fn_devolucion_registrar', {
+    p_venta_id: ventaId, p_monto_ves: valor, p_metodo: forma, p_motivo: motivo.trim() || null
+  });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Devolución registrada: ' + (forma === 'efectivo' ? 'sale del cajón.' : 'reverso por el banco.'));
+  cargarVentas();
+}
+
+async function descargarDevolucionesTxt() {
+  const fecha = (estado.caja && estado.caja.fecha) || hoyISO();
+  const { data, error } = await sb.rpc('fn_devoluciones_txt', { p_fecha: fecha });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  if (!data) { toast('No hay reversos bancarios el ' + fecha + '.', 'err'); return; }
+  const cab = 'fecha|referencia|monto_bs|cliente|cedula_rif|banco_origen|factura|nota_credito' + String.fromCharCode(10);
+  const blob = new Blob([cab + data], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'devoluciones-' + fecha + '.txt';
+  a.click();
+  toast('TXT de devoluciones descargado.');
+}
+
 function pintarTablaVentas(filtro) {
   const cont = $('#lista-ventas');
   if (!cont) return;
@@ -1653,7 +1686,7 @@ function pintarTablaVentas(filtro) {
       <td data-label="Pago"><span class="badge neutral">${v.condicion_pago === 'credito' ? 'Crédito' : 'Contado'}</span></td>
       <td data-label="Monto">$ ${fmtNum(v.monto_usd, 2)}${retencionDeVenta(v)}</td>
       <td data-label="Estado"><span class="badge ${v.estado === 'anulada' ? 'off' : ''}">${v.estado === 'anulada' ? 'Anulada' : 'Emitida'}</span>${v.ph ? `<span class="badge off" title="${escapar(v.ph_motivo || 'PH - no paso la prueba hidrostatica')}">PH</span>` : ''}</td>
-      <td data-label=""><button class="btn btn-outline btn-sm" data-comprobante="${v.id}">Comprobante</button>${botonRetencion(v)}${v.estado === 'emitida' ? (v.ph ? `<button class="btn btn-primary btn-sm" data-anular-ph="${v.id}">Devolver y anular (PH)</button>` : `<button class="btn btn-outline btn-sm" data-marcar-ph="${v.id}">Marcar PH</button>`) : ''}</td>
+      <td data-label=""><button class="btn btn-outline btn-sm" data-comprobante="${v.id}">Comprobante</button>${botonRetencion(v)}${v.estado === 'emitida' ? (v.ph ? `<button class="btn btn-primary btn-sm" data-anular-ph="${v.id}">Devolver y anular (PH)</button>` : `<button class="btn btn-outline btn-sm" data-marcar-ph="${v.id}">Marcar PH</button>`) : ''}<button class="btn btn-outline btn-sm" data-devolver="${v.id}">Devolver</button></td>
       <td data-label="Notas">${notasDeVenta(v)}</td>
     </tr>`).join('');
 
@@ -1674,6 +1707,9 @@ function pintarTablaVentas(filtro) {
   });
   cont.querySelectorAll('[data-anular-ph]').forEach(btn => {
     btn.addEventListener('click', () => anularPhVenta(btn.getAttribute('data-anular-ph')));
+  });
+  cont.querySelectorAll('[data-devolver]').forEach(btn => {
+    btn.addEventListener('click', () => devolverVenta(btn.getAttribute('data-devolver')));
   });
   cont.querySelectorAll('[data-nota]').forEach(btn => {
     btn.addEventListener('click', () => emitirNotaFiscal(btn.getAttribute('data-venta'), btn.getAttribute('data-nota'), Number(btn.getAttribute('data-monto') || 0)));
@@ -2535,6 +2571,7 @@ async function cargarCaja() {
         <h2>Cierre general del día</h2>
         <p>${g ? (g.estado === 'cerrado' ? 'Cerrado' : 'Abierto') : 'Sin cerrar'}${g ? ` · ventas $ ${fmtNum(g.total_ventas_usd, 2)} · diferencia Bs ${fmtNum(g.diferencia_ves, 2)}` : ''}</p>
       </div>
+      <button class="btn btn-outline" id="btn-dev-txt">Devoluciones al banco (TXT)</button>
       ${estado.esAdmin && g && g.estado === 'cerrado' ? `<button class="btn btn-outline" id="btn-reabrir-general">Reabrir cierre general</button>` : ''}
       ${estado.esAdmin && (!g || g.estado !== 'cerrado') ? `<button class="btn btn-primary" id="btn-cerrar-general">Cerrar el día</button>` : ''}
     </div>
@@ -2544,6 +2581,8 @@ async function cargarCaja() {
   if (estado.esAdmin && $('#btn-cerrar-general')) {
     $('#btn-cerrar-general').addEventListener('click', cerrarGeneral);
   }
+  const bdev = $('#btn-dev-txt');
+  if (bdev) bdev.addEventListener('click', descargarDevolucionesTxt);
   if (estado.esAdmin && $('#btn-reabrir-general')) {
     $('#btn-reabrir-general').addEventListener('click', () => reabrirCierreGeneral(g.id));
   }
