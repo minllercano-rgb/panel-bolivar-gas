@@ -135,3 +135,10 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 - **Los 4 tanques quedaron en 0,000 L** con kardex limpio.
 - **Se conservó el maestro:** empresa (1), plantas (4), usuarios (8), roles y permisos, clientes (20, incluidos los 11 comunales), segmentos (3), calibres (4), puntos de cobro (5), tarifas de granel (4) y de llenado (10), parámetros (7), cuentas de cobro (8), tasas BCV (15), choferes (10), zonas (4), configuración y leyenda fiscal.
 - **No se tocó la numeración:** serie GLOBAL en 33 y la secuencia de ventas en 4856 (la próxima venta será la 004857); la serie PRUEBA-RANGO en 4. Los números de control los lleva la imprenta, un reinicio chocaría.
+
+## 29/12/2026 · Tanque de 23.600 galones y lectura física en el cierre (3.34)
+- El tanque de cada planta ahora representa los dos fijos más el del camión: **23.600 galones = 89.326 L** (13.000 + 6.500 + 4.100). El sistema convierte a 3,785 L/gal, así que el equivalente en litros es 89.326, no 89.095,7.
+- **Planta Unare** quedó con 31.782,302 L = 8.396 galones, cargados con una línea de ajuste volumétrico, motivo "inventario inicial prueba 29/12". Las otras tres plantas siguen en 0.
+- El cierre de planta ahora pide la **lectura física del tanque** y guarda teórico, físico y diferencia (faltante o sobrante). Si la diferencia de gas no es cero y no se justifica, el cierre queda abierto, igual que la caja.
+- Prueba hecha: cierre del 27/12 en Unare con lectura igual al teórico (diferencia 0,000 L) y otro con 82,302 L de faltante, que quedó abierto hasta justificarlo. **Los dos cierres de prueba y sus cajas se borraron**; la base quedó sin cierres ni cajas.
+- **Anomalía a investigar:** después del blanqueo apareció en el kardex un ingreso de cisterna de 45.007,435 L fechado el 26/12, sin acción del panel y sin cron que lo haga. Se borró y el tanque se volvió a dejar en 31.782,302 L con una sola línea de ajuste. Falta encontrar quién lo escribió.
