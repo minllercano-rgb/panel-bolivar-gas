@@ -128,3 +128,10 @@ No se borró nada: las dos ventas se anularon por la vía normal, con nota de cr
 - **UNARE-2026-004856** (VILA ROBERT, granel 5 L, $ 0,75 / Bs 710,55): pago en efectivo y **devolución en efectivo por Bs 710,55** con motivo "Devolucion de prueba: PH". Sirvió para probar el cierre con la resta.
 - **Caja del 29/12 en Unare, punto ADM**: abierta con Bs 0 y cerrada con contado Bs 0 (esperado Bs 0,00, diferencia 0). La planta y el día general del 29/12 quedaron **sin cerrar**.
 - La numeración de ventas se corrigió (estaba en 4854 con una venta 4855).
+
+## 29/12/2026 · Segundo blanqueo total (a pedido del usuario, para otra prueba)
+- **Respaldo previo:** `/downloads/respaldo-bolivar-gas-20261229.json` — 298.309 bytes (291 KB), 61 tablas, 667 filas, JSON verificado. Además quedó la copia en la base, tabla `public.respaldo_20261229` (columnas: tabla, datos jsonb, filas). **No borrar ninguna de las dos.**
+- **Borrado (todo en 0):** ventas y líneas, pagos y aplicaciones, devoluciones, cajas (aperturas), cierres de planta / general / historial, rendiciones, kardex, ajustes de tanque, llenados, documentos fiscales y sus eventos, retenciones de IVA, salidas sin factura, cuentas por cobrar, saldos a favor, pedidos y líneas, despachos, rutas y paradas, cierres de la app del chofer, intentos de registro, avisos de pago, notas diferenciales.
+- **Los 4 tanques quedaron en 0,000 L** con kardex limpio.
+- **Se conservó el maestro:** empresa (1), plantas (4), usuarios (8), roles y permisos, clientes (20, incluidos los 11 comunales), segmentos (3), calibres (4), puntos de cobro (5), tarifas de granel (4) y de llenado (10), parámetros (7), cuentas de cobro (8), tasas BCV (15), choferes (10), zonas (4), configuración y leyenda fiscal.
+- **No se tocó la numeración:** serie GLOBAL en 33 y la secuencia de ventas en 4856 (la próxima venta será la 004857); la serie PRUEBA-RANGO en 4. Los números de control los lleva la imprenta, un reinicio chocaría.
