@@ -2045,7 +2045,7 @@ async function abrirComprobante(ventaId) {
 
   const [{ data: lineas }, { data: fiscal }, { data: leyenda }, { data: retencion }] = await Promise.all([
     sb.from('venta_detalle')
-      .select('linea, tipo, cantidad, litros, precio_unitario_usd, subtotal_usd, calibre:calibre_id(nombre), envase:envase_id(codigo)')
+      .select('linea, tipo, cantidad, litros, precio_unitario_usd, subtotal_usd, ph, ph_devuelto_en, calibre:calibre_id(nombre), envase:envase_id(codigo)')
       .eq('venta_id', ventaId).order('linea'),
     sb.from('documento_fiscal')
       .select('numero_documento, numero_control, estado, ambiente')
@@ -2072,7 +2072,8 @@ async function abrirComprobante(ventaId) {
   const baseLegalExencion = v.exencion_base_legal || (seg && seg.base_legal_exencion) || '';
   const alicuota = comercial ? 0.16 : 0;
 
-  const filas = (lineas || []).map(l => {
+  // Una línea PH ya devuelta no va en el comprobante: su dinero se devolvió.
+  const filas = (lineas || []).filter(l => !l.ph_devuelto_en).map(l => {
     const totalUsd = Number(l.subtotal_usd || 0);
     const baseUsd = alicuota ? totalUsd / (1 + alicuota) : totalUsd;
     const ivaUsd = totalUsd - baseUsd;
