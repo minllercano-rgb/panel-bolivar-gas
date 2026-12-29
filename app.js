@@ -2472,7 +2472,7 @@ async function cargarCaja() {
 
   const [{ data: aperturas }, { data: cierres }, { data: ventasDia }, { data: general }, { data: salidasDia }] = await Promise.all([
     sb.from('caja_apertura').select('id, planta_id, punto_cobro_id, monto_inicial_ves, abierta_en, punto:punto_cobro_id(nombre, codigo)').eq('fecha', fecha),
-    sb.from('cierre_planta').select('id, planta_id, punto_cobro_id, estado, diferencia_ves, total_efectivo_esperado_ves, total_efectivo_contado_ves, total_ventas_usd, total_ventas_ves, justificacion').eq('fecha', fecha),
+    sb.from('cierre_planta').select('id, planta_id, punto_cobro_id, estado, diferencia_ves, total_efectivo_esperado_ves, total_efectivo_contado_ves, total_ventas_usd, total_ventas_ves, justificacion, nivel_teorico_litros, lectura_fisica_litros, diferencia_litros, justificacion_tanque').eq('fecha', fecha),
     sb.from('venta').select('planta_id, monto_usd, monto_ves, condicion_pago, retencion_iva_ves').eq('fecha_negocio', fecha).eq('estado', 'emitida'),
     sb.from('cierre_general').select('id, fecha, punto_cobro_id, estado, diferencia_ves, total_ventas_usd, total_ventas_ves').eq('fecha', fecha),
     sb.from('v_salidas_sin_factura').select('planta_id, litros, cilindros, motivo_nombre, estado').eq('fecha_negocio', fecha)
@@ -2547,7 +2547,10 @@ async function cargarCaja() {
       ${ci ? `<div class="tanque-sub">Esperado Bs ${fmtNum(ci.total_efectivo_esperado_ves, 2)} · contado Bs ${fmtNum(ci.total_efectivo_contado_ves, 2)}</div>
               <div class="tanque-sub">Diferencia Bs ${fmtNum(ci.diferencia_ves, 2)}</div>
               <div class="tanque-sub">De dónde sale el esperado: apertura Bs ${fmtNum(ap ? ap.monto_inicial_ves : 0, 2)} + efectivo de caja Bs ${fmtNum(ci.total_efectivo_caja_ves, 2)} + rendiciones Bs ${fmtNum(ci.total_rendido_ves, 2)} = Bs ${fmtNum(ci.total_efectivo_esperado_ves, 2)}</div>
-              <div class="tanque-sub">Efectivo de caja = los ${ventasP.length ? '' : ''}pagos en efectivo del día registrados en esta planta.</div>` : ''}
+              <div class="tanque-sub">Efectivo de caja = los ${ventasP.length ? '' : ''}pagos en efectivo del día registrados en esta planta.</div>
+              ${ci.lectura_fisica_litros !== null && ci.lectura_fisica_litros !== undefined
+                ? `<div class="tanque-sub">Tanque: teórico ${fmtNum(ci.nivel_teorico_litros, 3)} L · físico ${fmtNum(ci.lectura_fisica_litros, 3)} L · diferencia ${fmtNum(ci.diferencia_litros, 3)} L${Number(ci.diferencia_litros) < 0 ? ' (faltante)' : Number(ci.diferencia_litros) > 0 ? ' (sobrante)' : ''}</div>`
+                : `<div class="tanque-sub">Tanque: falta la lectura física del cierre.</div>`}` : ''}
       <div class="acciones" style="margin-top:10px">${acciones.join('')}</div>
       ${bloquePuntos(p, aps)}
     </div>`;
@@ -2763,28 +2766,58 @@ async function cerrarPunto(plantaId, puntoId) {
 }
 
 async function cerrarPlanta(plantaId) {
+  // Gas: la lectura física del tanque va primero, como en el formato de papel.
+  let teorico = null;
+  const t = (estado.tanques || []).find(x => x.planta_id === plantaId);
+  if (t) {
+    teorico = Number(t.nivel_litros || 0);
+  } else {
+    const { data } = await sb.from('v_tanque_nivel').select('nivel_litros').eq('planta_id', plantaId).maybeSingle();
+    if (data) teorico = Number(data.nivel_litros || 0);
+  }
+  const lectura = window.prompt(
+    'Lectura física del tanque, en litros.' + (teorico === null ? '' : ' El sistema tiene ' + fmtNum(teorico, 3) + ' L.'),
+    teorico === null ? '' : String(teorico));
+  if (lectura === null) return;
+  const litros = parseFloat(String(lectura).replace(',', '.'));
+  if (isNaN(litros) || litros < 0) { toast('Lectura inválida.', 'err'); return; }
+
+  let justGas = null;
+  if (teorico !== null) {
+    const difGas = Math.round((litros - teorico) * 1000) / 1000;
+    if (Math.abs(difGas) >= 0.001) {
+      justGas = window.prompt(
+        'Diferencia de gas: ' + fmtNum(difGas, 3) + ' L (' + (difGas < 0 ? 'faltante' : 'sobrante') + ').\nEscribe la justificación (mínimo 10 caracteres).', '');
+      if (justGas === null) return;
+    }
+  }
+
   const contado = window.prompt('Efectivo contado en caja (bolívares)', '0');
   if (contado === null) return;
   const valor = parseFloat(contado || '0');
   if (isNaN(valor) || valor < 0) { toast('Monto inválido.', 'err'); return; }
 
-  const justificacion = window.prompt('Si hay diferencia, escribe la justificación (mínimo 10 caracteres). Si no hay diferencia, deja vacío.', '');
+  const justificacion = window.prompt('Si hay diferencia de caja, escribe la justificación (mínimo 10 caracteres). Si no hay diferencia, deja vacío.', '');
   if (justificacion === null) return;
 
   const { data, error } = await sb.rpc('fn_cerrar_planta', {
     p_planta_id: plantaId,
     p_fecha: estado.caja.fecha,
     p_efectivo_contado_ves: valor,
-    p_justificacion: justificacion.trim() ? justificacion.trim() : null
+    p_justificacion: justificacion.trim() ? justificacion.trim() : null,
+    p_lectura_fisica_litros: litros,
+    p_justificacion_tanque: justGas && justGas.trim() ? justGas.trim() : null
   });
 
   if (error) { toast(traducirError(error), 'err'); return; }
 
   const fila = Array.isArray(data) ? data[0] : data;
+  const gasTxt = fila && fila.diferencia_litros !== null && fila.diferencia_litros !== undefined
+    ? ' Gas: ' + fmtNum(fila.diferencia_litros, 3) + ' L.' : '';
   if (fila && fila.estado_cierre === 'cerrado') {
-    toast('Planta cerrada. Diferencia Bs ' + fmtNum(fila.diferencia, 2) + '.');
+    toast('Planta cerrada. Diferencia Bs ' + fmtNum(fila.diferencia, 2) + '.' + gasTxt);
   } else if (fila) {
-    toast('Quedó con diferencia de Bs ' + fmtNum(fila.diferencia, 2) + ' sin justificar: no cierra.', 'err');
+    toast('Quedó sin cerrar: diferencia de Bs ' + fmtNum(fila.diferencia, 2) + gasTxt + ' sin justificar.', 'err');
   } else {
     toast('Cierre registrado.');
   }
