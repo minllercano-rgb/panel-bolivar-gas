@@ -72,3 +72,65 @@ begin
   return new;
 end;
 $function$;
+
+-- El despacho de retiro no tiene prestador ni chofer: se sueltan esas columnas
+-- y se exige lo que corresponde a cada tipo de entrega.
+alter table public.despacho alter column prestador_id drop not null;
+alter table public.despacho alter column chofer_id drop not null;
+alter table public.despacho drop constraint if exists despacho_entrega_chk;
+alter table public.despacho add constraint despacho_entrega_chk check (
+  (tipo_entrega = 'retiro'
+     and retirado_por_nombre is not null and length(btrim(retirado_por_nombre)) >= 3
+     and retirado_por_documento is not null and length(btrim(retirado_por_documento)) >= 5)
+  or (tipo_entrega = 'domicilio' and prestador_id is not null and chofer_id is not null)
+);
+
+-- La comisión es del chofer: en un retiro no hay chofer ni comisión.
+create or replace function public.fn_despacho_comision() returns trigger
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $function$
+declare v_chofer public.chofer%rowtype; v_prestador public.prestador%rowtype; v_monto numeric(14,2);
+begin
+  if new.tipo_entrega = 'retiro' then
+    new.comision_pct := 0;
+    new.comision_usd := 0;
+    return new;
+  end if;
+  select * into v_chofer from public.chofer c where c.id = new.chofer_id;
+  if not found then raise exception 'El chofer % no existe', new.chofer_id; end if;
+  select * into v_prestador from public.prestador p where p.id = new.prestador_id;
+  if not found then raise exception 'El prestador % no existe', new.prestador_id; end if;
+  if v_chofer.prestador_id is not null and v_chofer.prestador_id <> new.prestador_id then
+    raise exception 'El chofer % no pertenece al prestador %', v_chofer.nombre, v_prestador.nombre using errcode = '23514';
+  end if;
+  if v_prestador.tipo = 'propio' then
+    new.comision_pct := 0;
+  elsif new.comision_pct is null then
+    new.comision_pct := v_chofer.comision_pct;
+  end if;
+  select v.monto_usd into v_monto from public.venta v where v.id = new.venta_id;
+  new.comision_usd := round(coalesce(v_monto, 0) * new.comision_pct / 100.0, 2);
+  return new;
+end $function$;
+
+-- El crédito deja de estar atado al segmento también en la validación general
+-- del cliente; se mantiene que lo apruebe un administrador.
+create or replace function public.fn_cliente_validar() returns trigger
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $function$
+declare v_comercial boolean; v_comunal boolean; v_num int;
+begin
+  select (codigo = 'comercial') into v_comercial from public.segmento where id = new.segmento_id;
+  select (codigo = 'comunal') into v_comunal from public.segmento where id = new.segmento_id;
+  if new.codigo is null or btrim(new.codigo) = '' then
+    v_num := nextval('public.seq_cliente_codigo')::int;
+    new.codigo := 'CL-' || lpad(v_num::text, 4, '0');
+  end if;
+  if coalesce(v_comercial, false) and (new.rif is null or length(btrim(new.rif)) < 6) then
+    raise exception 'Un cliente comercial necesita RIF.' using errcode = '23514';
+  end if;
+  if new.es_credito and coalesce(public.fn_mi_rango(), 0) < 60
+     and (new.credito_aprobado_por is null or new.credito_aprobado_por = auth.uid()
+          or coalesce(public.fn_rango_usuario(new.credito_aprobado_por), 0) < 60) then
+    raise exception 'El credito lo aprueba un administrador.' using errcode = '42501';
+  end if;
+  return new;
+end $function$;
