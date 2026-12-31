@@ -980,16 +980,14 @@ function abrirModalCliente(cliente) {
 }
 
 function actualizarCreditoVisible() {
-  const opt = $('#cli-segmento').selectedOptions[0];
-  const codigo = opt ? opt.textContent.trim().toLowerCase() : '';
-  const esComercial = codigo.startsWith('comercial');
+  // El crédito no depende del segmento: un comunal o una EPS también pueden
+  // tenerlo, con límite y con la aprobación de un administrador. Sin crédito,
+  // el cliente sigue siendo sólo de contado.
   const chk = $('#cli-credito');
-
-  chk.disabled = !esComercial;
-  if (!esComercial) chk.checked = false;
-  $('#cli-credito-hint').textContent = esComercial
+  chk.disabled = false;
+  $('#cli-credito-hint').textContent = chk.checked
     ? 'El límite y la aprobación quedan registrados a tu nombre.'
-    : 'Solo un cliente del segmento comercial puede tener crédito.';
+    : 'Sin crédito, el cliente sólo compra de contado.';
   $('#cli-limite-wrap').hidden = !chk.checked;
 }
 
@@ -3934,10 +3932,28 @@ async function cargarDespachos() {
     return;
   }
 
+  // Cómo se entrega cada pedido: a domicilio o retirado en la planta.
+  const { data: despachos } = await sb.from('despacho')
+    .select('pedido_id, tipo_entrega, retirado_por_nombre, retirado_por_documento, estado')
+    .in('pedido_id', filas.map(p => p.id))
+    .neq('estado', 'anulado');
+  const porPedido = {};
+  (despachos || []).forEach(d => { porPedido[d.pedido_id] = d; });
+
+  const entregaTexto = (p) => {
+    const d = porPedido[p.id];
+    if (!d) return 'Sin definir';
+    if (d.tipo_entrega === 'retiro') {
+      return 'Retiro en planta' + (d.retirado_por_nombre ? ' · ' + d.retirado_por_nombre : '')
+        + (d.retirado_por_documento ? ' (' + d.retirado_por_documento + ')' : '');
+    }
+    return 'A domicilio';
+  };
+
   cont.innerHTML = `
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Pedido</th><th>Fecha</th><th>Planta</th><th>Cliente</th><th>Comunidad</th><th>Monto</th><th>Estado</th><th></th></tr></thead>
+        <thead><tr><th>Pedido</th><th>Fecha</th><th>Planta</th><th>Cliente</th><th>Comunidad</th><th>Monto</th><th>Entrega</th><th>Estado</th><th></th></tr></thead>
         <tbody>${filas.map(p => `<tr>
           <td data-label="Pedido">${escapar(p.numero_visible || '—')}</td>
           <td data-label="Fecha">${fmtFechaCorta(p.fecha)}</td>
@@ -3945,10 +3961,11 @@ async function cargarDespachos() {
           <td data-label="Cliente">${escapar(p.cliente ? p.cliente.nombre : '—')}</td>
           <td data-label="Comunidad">${escapar(p.cliente && p.cliente.comunidad ? p.cliente.comunidad.nombre : '—')}</td>
           <td data-label="Monto">$ ${fmtNum(p.monto_usd, 2)}</td>
+          <td data-label="Entrega">${escapar(entregaTexto(p))}</td>
           <td data-label="Estado">${escapar(p.estado)}</td>
           <td>
             ${p.estado === 'pendiente'
-              ? `<button class="btn btn-sm btn-primary" data-despachar="${p.id}">Despachar</button>`
+              ? `<button class="btn btn-sm btn-primary" data-despachar="${p.id}">Despachar o retirar</button>`
               : `<button class="btn btn-sm btn-outline" data-entregar="${p.id}">Entregar</button>`}
           </td>
         </tr>`).join('')}</tbody>
@@ -3985,10 +4002,26 @@ async function abrirModalDespacho(pedidoId) {
 
   const ahora = new Date();
   ahora.setMinutes(ahora.getMinutes() - ahora.getTimezoneOffset());
-  $('#desp-fecha').value = ahora.toISOString().slice(0, 16);
+  const ahoraLocal = ahora.toISOString().slice(0, 16);
+  $('#desp-fecha').value = ahoraLocal;
+  if ($('#desp-fecha-retiro')) $('#desp-fecha-retiro').value = ahoraLocal;
+  if ($('#desp-retiro-nombre')) $('#desp-retiro-nombre').value = '';
+  if ($('#desp-retiro-documento')) $('#desp-retiro-documento').value = '';
+  if ($('#desp-tipo')) { $('#desp-tipo').value = 'domicilio'; $('#desp-tipo').onchange = actualizarTipoEntrega; }
+  actualizarTipoEntrega();
   $('#desp-observaciones').value = '';
   $('#desp-error').hidden = true;
   $('#dlg-despacho').showModal();
+}
+
+/* Dos formas de entregar un pedido: con camión y chofer, o retiro en planta
+   (viene el cliente, sin prestador ni chofer, y se anota quién se lo llevó). */
+function actualizarTipoEntrega() {
+  const retiro = $('#desp-tipo') && $('#desp-tipo').value === 'retiro';
+  if ($('#desp-domicilio-wrap')) $('#desp-domicilio-wrap').hidden = retiro;
+  if ($('#desp-retiro-wrap')) $('#desp-retiro-wrap').hidden = !retiro;
+  const btn = $('#desp-guardar');
+  if (btn) btn.textContent = retiro ? 'Entregar en planta' : 'Despachar';
 }
 
 function actualizarChoferesCamion() {
@@ -4005,6 +4038,32 @@ function actualizarChoferesCamion() {
 async function guardarDespacho() {
   const err = $('#desp-error');
   mostrarError(err, '');
+
+  if ($('#desp-tipo') && $('#desp-tipo').value === 'retiro') {
+    const nombre = $('#desp-retiro-nombre').value.trim();
+    const documento = $('#desp-retiro-documento').value.trim();
+    if (nombre.length < 3) return mostrarError(err, 'Escribe el nombre de quien retira el pedido.');
+    if (documento.length < 5) return mostrarError(err, 'Escribe la cédula o el RIF de quien retira.');
+    const fechaRetiro = $('#desp-fecha-retiro').value
+      ? new Date($('#desp-fecha-retiro').value).toISOString()
+      : new Date().toISOString();
+
+    const boton = $('#desp-guardar');
+    boton.disabled = true; boton.textContent = 'Registrando…';
+    const { error } = await sb.rpc('fn_retirar_pedido', {
+      p_pedido_id: estado.despPedido,
+      p_nombre: nombre,
+      p_documento: documento,
+      p_fecha: fechaRetiro
+    });
+    boton.disabled = false; boton.textContent = 'Entregar en planta';
+    if (error) return mostrarError(err, traducirError(error));
+    $('#dlg-despacho').close();
+    toast('Pedido entregado en planta.');
+    cargarDespachos();
+    return;
+  }
+
   const prestadorId = $('#desp-prestador').value;
   const choferId = $('#desp-chofer').value;
   if (!prestadorId) return mostrarError(err, 'Elige el prestador.');

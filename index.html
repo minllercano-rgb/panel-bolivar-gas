@@ -6,7 +6,7 @@
 <title>Bolívar Gas · Sistema de gestión</title>
 <meta name="theme-color" content="#14653a">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="styles.css?v=20261229-03">
+<link rel="stylesheet" href="styles.css?v=20261231-01">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314653a'/%3E%3Ctext x='32' y='42' font-family='system-ui,sans-serif' font-size='26' font-weight='700' fill='white' text-anchor='middle'%3EBG%3C/text%3E%3C/svg%3E">
 </head>
 <body>
@@ -135,26 +135,52 @@
     <div class="modal-body">
       <p class="hint" id="desp-pedido-texto"></p>
 
-      <div class="fila-doble">
-        <div>
-          <label for="desp-prestador">Prestador</label>
-          <select id="desp-prestador"></select>
+      <label for="desp-tipo">¿Cómo se entrega?</label>
+      <select id="desp-tipo">
+        <option value="domicilio">Con camión y chofer (a domicilio)</option>
+        <option value="retiro">Retiro en planta (viene el cliente)</option>
+      </select>
+
+      <div id="desp-domicilio-wrap">
+        <div class="fila-doble">
+          <div>
+            <label for="desp-prestador">Prestador</label>
+            <select id="desp-prestador"></select>
+          </div>
+          <div>
+            <label for="desp-camion">Camión</label>
+            <select id="desp-camion"></select>
+          </div>
         </div>
-        <div>
-          <label for="desp-camion">Camión</label>
-          <select id="desp-camion"></select>
+
+        <div class="fila-doble">
+          <div>
+            <label for="desp-chofer">Chofer</label>
+            <select id="desp-chofer"></select>
+          </div>
+          <div>
+            <label for="desp-fecha">Fecha y hora</label>
+            <input id="desp-fecha" type="datetime-local">
+          </div>
         </div>
       </div>
 
-      <div class="fila-doble">
-        <div>
-          <label for="desp-chofer">Chofer</label>
-          <select id="desp-chofer"></select>
+      <div id="desp-retiro-wrap" hidden>
+        <div class="fila-doble">
+          <div>
+            <label for="desp-retiro-nombre">Quién retira</label>
+            <input id="desp-retiro-nombre" type="text" placeholder="Nombre y apellido">
+          </div>
+          <div>
+            <label for="desp-retiro-documento">Cédula o RIF</label>
+            <input id="desp-retiro-documento" type="text" placeholder="V-12345678 o J-123456789">
+          </div>
         </div>
         <div>
-          <label for="desp-fecha">Fecha y hora</label>
-          <input id="desp-fecha" type="datetime-local">
+          <label for="desp-fecha-retiro">Fecha y hora de la entrega</label>
+          <input id="desp-fecha-retiro" type="datetime-local">
         </div>
+        <p class="hint">Sin prestador, sin chofer y sin camión. El gas sale del tanque de la planta igual que en una entrega a domicilio, al facturar el pedido.</p>
       </div>
 
       <label for="desp-observaciones">Observaciones</label>
@@ -341,42 +367,6 @@
     <footer class="modal-foot">
       <button class="btn btn-outline" value="cancel" type="submit">Cancelar</button>
       <button class="btn btn-primary" type="button" id="pago-guardar">Registrar pago</button>
-    </footer>
-  </form>
-</dialog>
-
-<!-- ============ MODAL DESPACHAR PEDIDO ============ -->
-<dialog id="dlg-despacho" class="modal">
-  <form method="dialog" class="modal-card" id="form-despacho">
-    <header class="modal-head">
-      <h2>Despachar pedido</h2>
-      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
-    </header>
-
-    <div class="modal-body">
-      <label for="desp-prestador">Prestador</label>
-      <select id="desp-prestador"></select>
-
-      <div class="fila-doble">
-        <div>
-          <label for="desp-chofer">Chofer</label>
-          <select id="desp-chofer"></select>
-        </div>
-        <div>
-          <label for="desp-camion">Camión</label>
-          <select id="desp-camion"></select>
-        </div>
-      </div>
-
-      <label for="desp-observaciones">Observaciones</label>
-      <input id="desp-observaciones" type="text" placeholder="Opcional">
-
-      <p class="error" id="desp-error" hidden></p>
-    </div>
-
-    <footer class="modal-foot">
-      <button class="btn btn-outline" value="cancel" type="submit">Cancelar</button>
-      <button class="btn btn-primary" type="button" id="desp-guardar">Despachar</button>
     </footer>
   </form>
 </dialog>
@@ -582,7 +572,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="app.js?v=20261229-03"></script>
+<script src="app.js?v=20261231-01"></script>
 
 <dialog id="dlg-comprobante" class="modal">
   <div class="modal-card comprobante-card">
