@@ -447,6 +447,8 @@ function pintarPlantas() {
         <h1>Plantas y tanques</h1>
         <p>Gas disponible en el tanque de cada planta y el kardex de sus movimientos.</p>
       </div>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" id="btn-ajuste-tanque">Ajuste de inventario</button>
     </div>
     ${avisoSinPerfil()}
     <div id="tarjetas-tanques" class="grid-tanques">
@@ -458,8 +460,64 @@ function pintarPlantas() {
     <div class="card" id="panel-puntos-cobro" style="margin-top:18px">
       <div class="skel">Cargando puntos de cobro…</div>
     </div>`;
+  const btnAjuste = $('#btn-ajuste-tanque');
+  if (btnAjuste) btnAjuste.addEventListener('click', abrirAjusteTanque);
   cargarPlantas();
   cargarPuntosCobro();
+}
+
+/* Ajuste de inventario: una línea en el kardex con su motivo. Sirve para el
+   faltante que aparece al medir, para una corrección de lectura o para una
+   ganancia volumétrica. Nunca se reescribe un movimiento anterior. */
+async function abrirAjusteTanque() {
+  const dlg = $('#dlg-ajuste-tanque');
+  if (!dlg) return;
+  const { data: plantas } = await sb.from('planta').select('id, nombre').eq('activa', true).order('nombre');
+  estado.ajustePlantas = plantas || [];
+  $('#aj-plantas').innerHTML = estado.ajustePlantas
+    .map(p => `<option value="${p.id}">${escapar(p.nombre)}</option>`).join('');
+  $('#aj-litros').value = '';
+  $('#aj-motivo').value = '';
+  $('#aj-tipo').value = 'correccion';
+  $('#aj-error').hidden = true;
+  $('#aj-nivel').textContent = '';
+  $('#aj-plantas').onchange = () => actualizarNivelAjuste();
+  await actualizarNivelAjuste();
+  dlg.showModal();
+}
+
+async function actualizarNivelAjuste() {
+  const plantaId = $('#aj-plantas').value;
+  const { data } = await sb.from('v_tanque_nivel').select('tanque, nivel_litros, nivel_galones').eq('planta_id', plantaId).maybeSingle();
+  $('#aj-nivel').textContent = data
+    ? `El sistema tiene ${fmtNum(data.nivel_litros, 3)} L (${fmtNum(data.nivel_galones, 0)} gal) en ${data.tanque}.`
+    : 'Esta planta no tiene tanque activo.';
+}
+
+async function guardarAjusteTanque() {
+  const err = $('#aj-error');
+  mostrarError(err, '');
+  const plantaId = $('#aj-plantas').value;
+  const litros = parseFloat($('#aj-litros').value || '0');
+  const motivo = $('#aj-motivo').value.trim();
+  if (!plantaId) return mostrarError(err, 'Elige la planta.');
+  if (!litros) return mostrarError(err, 'Escribe los litros del ajuste (positivo si suma, negativo si resta).');
+  if (motivo.length < 5) return mostrarError(err, 'El motivo es obligatorio (mínimo 5 caracteres).');
+
+  const btn = $('#aj-guardar');
+  btn.disabled = true; btn.textContent = 'Registrando…';
+  const { error } = await sb.rpc('fn_registrar_ajuste_tanque', {
+    p_planta_id: plantaId,
+    p_litros: litros,
+    p_motivo: motivo,
+    p_tipo: $('#aj-tipo').value
+  });
+  btn.disabled = false; btn.textContent = 'Registrar ajuste';
+  if (error) return mostrarError(err, traducirError(error));
+
+  $('#dlg-ajuste-tanque').close();
+  toast('Ajuste registrado.');
+  cargarPlantas();
 }
 
 /* El punto de cada planta se usa para asignar clientes por cercanía.

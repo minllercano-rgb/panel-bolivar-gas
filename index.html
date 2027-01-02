@@ -6,7 +6,7 @@
 <title>Bolívar Gas · Sistema de gestión</title>
 <meta name="theme-color" content="#14653a">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="styles.css?v=20270102-01">
+<link rel="stylesheet" href="styles.css?v=20270102-02">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314653a'/%3E%3Ctext x='32' y='42' font-family='system-ui,sans-serif' font-size='26' font-weight='700' fill='white' text-anchor='middle'%3EBG%3C/text%3E%3C/svg%3E">
 </head>
 <body>
@@ -192,6 +192,47 @@
     <footer class="modal-foot">
       <button type="button" class="btn btn-outline" id="desp-cancelar">Cancelar</button>
       <button type="button" class="btn btn-primary" id="desp-guardar">Despachar</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="dlg-ajuste-tanque" class="modal">
+  <form method="dialog" class="modal-card" id="form-ajuste-tanque">
+    <header class="modal-head">
+      <h2>Ajuste de inventario</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+
+    <div class="modal-body">
+      <label for="aj-plantas">Planta</label>
+      <select id="aj-plantas"></select>
+      <p class="hint" id="aj-nivel"></p>
+
+      <div class="fila-doble">
+        <div>
+          <label for="aj-litros">Litros</label>
+          <input id="aj-litros" type="number" step="0.001" placeholder="Positivo suma, negativo resta">
+        </div>
+        <div>
+          <label for="aj-tipo">Tipo</label>
+          <select id="aj-tipo">
+            <option value="correccion">Corrección</option>
+            <option value="ajuste_operativo">Ajuste operativo</option>
+            <option value="ganancia_volumetrica">Ganancia volumétrica</option>
+          </select>
+        </div>
+      </div>
+
+      <label for="aj-motivo">Motivo</label>
+      <input id="aj-motivo" type="text" placeholder="Por qué se ajusta el tanque">
+
+      <p class="hint">El ajuste queda como una línea nueva en el kardex, con tu nombre y la fecha. No se borra ni se reescribe ningún movimiento anterior.</p>
+      <p class="error" id="aj-error" hidden></p>
+    </div>
+
+    <footer class="modal-foot">
+      <button type="button" class="btn btn-outline" id="aj-cancelar">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="aj-guardar">Registrar ajuste</button>
     </footer>
   </form>
 </dialog>
@@ -634,7 +675,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="app.js?v=20270102-01"></script>
+<script src="app.js?v=20270102-02"></script>
 
 <dialog id="dlg-comprobante" class="modal">
   <div class="modal-card comprobante-card">
