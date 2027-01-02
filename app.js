@@ -4966,10 +4966,134 @@ async function pintarChoferes() {
       ${estado.esAdmin ? '<button class="btn btn-primary" id="btn-nuevo-chofer">Nuevo chofer</button>' : ''}
     </div>
     ${avisoSinPerfil()}
-    <div class="card" id="lista-choferes"><div class="skel">Cargando choferes…</div></div>`;
+    <div class="card" id="lista-choferes"><div class="skel">Cargando choferes…</div></div>
 
-  if (estado.esAdmin) $('#btn-nuevo-chofer').addEventListener('click', abrirModalChofer);
+    <div class="view-head" style="margin-top:26px">
+      <div>
+        <h2>Proveedores y camiones</h2>
+        <p>Quiénes prestan el transporte y con qué vehículos. Un chofer pertenece a un proveedor.</p>
+      </div>
+      <div class="spacer"></div>
+      ${estado.esAdmin ? '<button class="btn btn-outline" id="btn-nuevo-prestador">Nuevo proveedor</button><button class="btn btn-primary" id="btn-nuevo-camion" style="margin-left:8px">Nuevo camión</button>' : ''}
+    </div>
+    <div class="card" id="lista-flota"><div class="skel">Cargando proveedores y camiones…</div></div>`;
+
+  if (estado.esAdmin) {
+    $('#btn-nuevo-chofer').addEventListener('click', abrirModalChofer);
+    $('#btn-nuevo-prestador').addEventListener('click', abrirModalPrestador);
+    $('#btn-nuevo-camion').addEventListener('click', abrirModalCamion);
+  }
   await cargarChoferes();
+  await cargarFlota();
+}
+
+/* Proveedores (prestadores) y sus camiones. Antes sólo existían por base de datos. */
+async function cargarFlota() {
+  const cont = $('#lista-flota');
+  if (!cont) return;
+  const [{ data: prestadores, error: e1 }, { data: camiones, error: e2 }] = await Promise.all([
+    sb.from('prestador').select('id, nombre, tipo, activo').order('nombre'),
+    sb.from('camion').select('id, placa, descripcion, capacidad_litros, activo, prestador:prestador_id(nombre)').order('placa')
+  ]);
+  if (e1 || e2) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar los proveedores y camiones.<br><small>${traducirError(e1 || e2)}</small></div>`;
+    return;
+  }
+  estado.prestadores = prestadores || [];
+  estado.camiones = camiones || [];
+
+  const filasP = (prestadores || []).map(p => `<tr>
+      <td data-label="Proveedor">${escapar(p.nombre)}</td>
+      <td data-label="Tipo">${p.tipo === 'propio' ? 'Flota propia' : 'Tercero'}</td>
+      <td data-label="Camiones">${(camiones || []).filter(c => c.prestador && c.prestador.nombre === p.nombre).length}</td>
+      <td data-label="Estado"><span class="badge ${p.activo ? '' : 'off'}">${p.activo ? 'Activo' : 'Inactivo'}</span></td>
+    </tr>`).join('');
+
+  const filasC = (camiones || []).map(c => `<tr>
+      <td data-label="Placa">${escapar(c.placa || '—')}</td>
+      <td data-label="Descripción">${escapar(c.descripcion || '—')}</td>
+      <td data-label="Proveedor">${escapar(c.prestador ? c.prestador.nombre : '—')}</td>
+      <td data-label="Capacidad">${c.capacidad_litros ? fmtNum(c.capacidad_litros, 1) + ' L' : '—'}</td>
+      <td data-label="Estado"><span class="badge ${c.activo ? '' : 'off'}">${c.activo ? 'Activo' : 'Inactivo'}</span></td>
+    </tr>`).join('');
+
+  cont.innerHTML = `
+    <h3 style="margin:0 0 8px;padding:14px 16px 0">Proveedores</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Proveedor</th><th>Tipo</th><th>Camiones</th><th>Estado</th></tr></thead>
+      <tbody>${filasP || '<tr><td colspan="4">Sin proveedores.</td></tr>'}</tbody>
+    </table></div>
+    <h3 style="margin:0 0 8px;padding:14px 16px 0">Camiones</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Placa</th><th>Descripción</th><th>Proveedor</th><th>Capacidad</th><th>Estado</th></tr></thead>
+      <tbody>${filasC || '<tr><td colspan="5">Sin camiones.</td></tr>'}</tbody>
+    </table></div>`;
+}
+
+async function abrirModalPrestador() {
+  const dlg = $('#dlg-prestador');
+  if (!dlg) return;
+  $('#pre-nombre').value = '';
+  $('#pre-tipo').value = 'tercero';
+  $('#pre-error').hidden = true;
+  $('#pre-guardar').onclick = guardarPrestador;
+  $('#pre-cancelar').onclick = () => dlg.close();
+  dlg.showModal();
+}
+
+async function guardarPrestador() {
+  const err = $('#pre-error');
+  mostrarError(err, '');
+  const nombre = $('#pre-nombre').value.trim();
+  if (nombre.length < 3) return mostrarError(err, 'Escribe el nombre del proveedor.');
+  const btn = $('#pre-guardar');
+  btn.disabled = true; btn.textContent = 'Guardando…';
+  const { error } = await sb.from('prestador').insert({ nombre, tipo: $('#pre-tipo').value, activo: true });
+  btn.disabled = false; btn.textContent = 'Crear proveedor';
+  if (error) return mostrarError(err, traducirError(error));
+  $('#dlg-prestador').close();
+  toast('Proveedor creado.');
+  cargarFlota();
+}
+
+async function abrirModalCamion() {
+  const dlg = $('#dlg-camion');
+  if (!dlg) return;
+  const { data: prestadores } = await sb.from('prestador').select('id, nombre, tipo').eq('activo', true).order('nombre');
+  $('#cam-prestador').innerHTML = (prestadores || [])
+    .map(p => `<option value="${p.id}">${escapar(p.nombre)}${p.tipo === 'propio' ? ' (propia)' : ''}</option>`).join('')
+    || '<option value="">Primero crea un proveedor</option>';
+  $('#cam-placa').value = '';
+  $('#cam-descripcion').value = '';
+  $('#cam-capacidad').value = '';
+  $('#cam-error').hidden = true;
+  $('#cam-guardar').onclick = guardarCamion;
+  $('#cam-cancelar').onclick = () => dlg.close();
+  dlg.showModal();
+}
+
+async function guardarCamion() {
+  const err = $('#cam-error');
+  mostrarError(err, '');
+  const placa = $('#cam-placa').value.trim().toUpperCase();
+  const prestadorId = $('#cam-prestador').value;
+  const capacidad = parseFloat($('#cam-capacidad').value || '0');
+  if (placa.length < 4) return mostrarError(err, 'Escribe la placa del camión.');
+  if (!prestadorId) return mostrarError(err, 'Elige el proveedor del camión.');
+  const btn = $('#cam-guardar');
+  btn.disabled = true; btn.textContent = 'Guardando…';
+  const { error } = await sb.from('camion').insert({
+    placa,
+    descripcion: $('#cam-descripcion').value.trim() || null,
+    capacidad_litros: capacidad > 0 ? capacidad : null,
+    prestador_id: prestadorId,
+    activo: true
+  });
+  btn.disabled = false; btn.textContent = 'Crear camión';
+  if (error) return mostrarError(err, traducirError(error));
+  $('#dlg-camion').close();
+  toast('Camión creado.');
+  cargarFlota();
 }
 
 async function cargarChoferes() {

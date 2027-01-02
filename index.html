@@ -6,7 +6,7 @@
 <title>Bolívar Gas · Sistema de gestión</title>
 <meta name="theme-color" content="#14653a">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="styles.css?v=20270102-05">
+<link rel="stylesheet" href="styles.css?v=20270102-06">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314653a'/%3E%3Ctext x='32' y='42' font-family='system-ui,sans-serif' font-size='26' font-weight='700' fill='white' text-anchor='middle'%3EBG%3C/text%3E%3C/svg%3E">
 </head>
 <body>
@@ -192,6 +192,60 @@
     <footer class="modal-foot">
       <button type="button" class="btn btn-outline" id="desp-cancelar">Cancelar</button>
       <button type="button" class="btn btn-primary" id="desp-guardar">Despachar</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="dlg-prestador" class="modal">
+  <form method="dialog" class="modal-card" id="form-prestador">
+    <header class="modal-head">
+      <h2>Nuevo proveedor</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+    <div class="modal-body">
+      <label for="pre-nombre">Nombre</label>
+      <input id="pre-nombre" type="text" placeholder="Nombre del proveedor">
+      <label for="pre-tipo">Tipo</label>
+      <select id="pre-tipo">
+        <option value="tercero">Tercero</option>
+        <option value="propio">Flota propia</option>
+      </select>
+      <p class="hint">La flota propia no paga comisión al chofer.</p>
+      <p class="error" id="pre-error" hidden></p>
+    </div>
+    <footer class="modal-foot">
+      <button type="button" class="btn btn-outline" id="pre-cancelar">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="pre-guardar">Crear proveedor</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="dlg-camion" class="modal">
+  <form method="dialog" class="modal-card" id="form-camion">
+    <header class="modal-head">
+      <h2>Nuevo camión</h2>
+      <button class="icon-btn close" value="cancel" aria-label="Cerrar" type="submit">✕</button>
+    </header>
+    <div class="modal-body">
+      <label for="cam-placa">Placa</label>
+      <input id="cam-placa" type="text" placeholder="Ej. A12BC3D">
+      <label for="cam-descripcion">Descripción</label>
+      <input id="cam-descripcion" type="text" placeholder="Opcional">
+      <div class="fila-doble">
+        <div>
+          <label for="cam-prestador">Proveedor</label>
+          <select id="cam-prestador"></select>
+        </div>
+        <div>
+          <label for="cam-capacidad">Capacidad (litros)</label>
+          <input id="cam-capacidad" type="number" step="0.01" placeholder="Opcional">
+        </div>
+      </div>
+      <p class="error" id="cam-error" hidden></p>
+    </div>
+    <footer class="modal-foot">
+      <button type="button" class="btn btn-outline" id="cam-cancelar">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="cam-guardar">Crear camión</button>
     </footer>
   </form>
 </dialog>
@@ -688,7 +742,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="app.js?v=20270102-05"></script>
+<script src="app.js?v=20270102-06"></script>
 
 <dialog id="dlg-comprobante" class="modal">
   <div class="modal-card comprobante-card">
