@@ -2188,6 +2188,8 @@ function pintarCobros() {
         <h1>Cobros</h1>
         <p>Lo que falta por cobrar y el registro de cada pago.</p>
       </div>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" id="btn-pago-multiple">Pago de varias facturas</button>
     </div>
     ${avisoSinPerfil()}
     <div class="buscador">
@@ -2211,6 +2213,8 @@ function pintarCobros() {
     <div class="card" id="lista-pagos"><div class="skel">Cargando pagos…</div></div>`;
 
   $('#buscar-cobro').addEventListener('input', (e) => pintarTablaCobros(e.target.value));
+  const btnMulti = $('#btn-pago-multiple');
+  if (btnMulti) btnMulti.addEventListener('click', abrirPagoMultiple);
   engancharFiltrosPagos();
   cargarCobros();
   cargarPagos();
@@ -2437,6 +2441,142 @@ async function guardarPago() {
 
   $('#dlg-pago').close();
   toast('Pago registrado.');
+  cargarCobros();
+}
+
+/* ------------------------------- pago de varias facturas (abono del cliente) */
+
+async function abrirPagoMultiple() {
+  const dlg = $('#dlg-pago-multiple');
+  if (!dlg) return;
+  $('#pm-error').hidden = true;
+  $('#pm-monto').value = '0';
+  $('#pm-referencia').value = '';
+  $('#pm-banco').value = '';
+  $('#pm-metodo').value = 'transferencia';
+
+  const { data: tasa } = await sb.rpc('fn_tasa', { p_fecha: hoyISO() });
+  $('#pm-tasa').value = tasa ? Number(tasa) : '';
+
+  const { data: cuentas } = await sb.from('cuenta_por_cobrar')
+    .select('cliente_id, saldo_usd, cliente:cliente_id(nombre, codigo)')
+    .in('estado', ['pendiente', 'parcial']);
+
+  const mapa = {};
+  (cuentas || []).forEach(c => {
+    if (!c.cliente) return;
+    if (!mapa[c.cliente_id]) mapa[c.cliente_id] = { id: c.cliente_id, nombre: c.cliente.nombre, codigo: c.cliente.codigo, saldo: 0, facturas: 0 };
+    mapa[c.cliente_id].saldo += Number(c.saldo_usd || 0);
+    mapa[c.cliente_id].facturas += 1;
+  });
+  estado.pmClientes = Object.values(mapa)
+    .filter(c => c.saldo > 0.009)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre));
+
+  $('#pm-cliente').innerHTML = estado.pmClientes.length
+    ? estado.pmClientes.map(c => `<option value="${c.id}">${escapar(c.nombre)} · ${c.facturas} factura(s) · $ ${fmtNum(c.saldo, 2)}</option>`).join('')
+    : '<option value="">Sin facturas a crédito abiertas</option>';
+
+  $('#pm-cliente').onchange = () => cargarFacturasPagoMultiple();
+  $('#pm-repartir').onclick = () => repartirPagoMultiple(true);
+  $('#pm-monto').oninput = () => repartirPagoMultiple(true);
+  $('#pm-tasa').oninput = () => repartirPagoMultiple(true);
+  $('#pm-cancelar').onclick = () => dlg.close();
+  $('#pm-guardar').onclick = guardarPagoMultiple;
+
+  await cargarFacturasPagoMultiple();
+  dlg.showModal();
+}
+
+async function cargarFacturasPagoMultiple() {
+  const clienteId = $('#pm-cliente').value;
+  const cont = $('#pm-facturas');
+  if (!cont) return;
+  if (!clienteId) { cont.innerHTML = ''; estado.pmFacturas = []; return; }
+
+  const { data } = await sb.from('cuenta_por_cobrar')
+    .select('id, planta_id, saldo_usd, fecha_emision, fecha_vencimiento, venta:venta_id(numero_visible, monto_usd)')
+    .eq('cliente_id', clienteId)
+    .in('estado', ['pendiente', 'parcial'])
+    .order('fecha_emision', { ascending: true });
+
+  estado.pmFacturas = (data || []).filter(f => Number(f.saldo_usd) > 0);
+  cont.innerHTML = estado.pmFacturas.map((f, i) => `<tr>
+      <td data-label="Factura">${escapar(f.venta ? f.venta.numero_visible : '—')}</td>
+      <td data-label="Fecha">${fmtFechaCorta(f.fecha_emision)}</td>
+      <td data-label="Saldo">$ ${fmtNum(f.saldo_usd, 2)}</td>
+      <td data-label="Aplicar"><input class="pm-aplicar" data-idx="${i}" type="number" min="0" step="0.01" value="0" style="max-width:130px"></td>
+    </tr>`).join('');
+  cont.querySelectorAll('.pm-aplicar').forEach(inp =>
+    inp.addEventListener('input', () => repartirPagoMultiple(false)));
+  repartirPagoMultiple(true);
+}
+
+function repartirPagoMultiple(automatico) {
+  const montoBs = parseFloat($('#pm-monto').value || '0');
+  const tasa = parseFloat($('#pm-tasa').value || '0');
+  const totalUsd = tasa > 0 ? Math.round((montoBs / tasa) * 100) / 100 : 0;
+  const inputs = [...document.querySelectorAll('.pm-aplicar')];
+
+  if (automatico) {
+    let resto = totalUsd;
+    inputs.forEach((inp, i) => {
+      const saldo = Number(estado.pmFacturas[i].saldo_usd || 0);
+      const m = Math.max(0, Math.min(saldo, resto));
+      inp.value = (Math.round(m * 100) / 100).toFixed(2);
+      resto = Math.round((resto - m) * 100) / 100;
+    });
+  }
+
+  const suma = inputs.reduce((a, inp) => a + (parseFloat(inp.value || '0') || 0), 0);
+  const totalTxt = $('#pm-total');
+  if (totalTxt) {
+    totalTxt.textContent = 'Pago: Bs ' + fmtNum(montoBs, 2) + ' = $ ' + fmtNum(totalUsd, 2) +
+      ' a la tasa ' + fmtNum(tasa, 4) + '. Repartido: $ ' + fmtNum(suma, 2) +
+      (Math.abs(suma - totalUsd) > 0.01 ? ' (no cuadra con el monto)' : '');
+  }
+}
+
+async function guardarPagoMultiple() {
+  const err = $('#pm-error');
+  mostrarError(err, '');
+  const clienteId = $('#pm-cliente').value;
+  if (!clienteId) return mostrarError(err, 'Elige el cliente.');
+  const monto = parseFloat($('#pm-monto').value || '0');
+  const tasa = parseFloat($('#pm-tasa').value || '0');
+  if (!(monto > 0)) return mostrarError(err, 'El monto en bolívares debe ser mayor que cero.');
+  if (!(tasa > 0)) return mostrarError(err, 'La tasa debe ser mayor que cero.');
+
+  const aplicaciones = [];
+  document.querySelectorAll('.pm-aplicar').forEach((inp, i) => {
+    const m = parseFloat(inp.value || '0');
+    if (m > 0 && estado.pmFacturas[i]) aplicaciones.push({ cuenta_id: estado.pmFacturas[i].id, monto_usd: m });
+  });
+  if (!aplicaciones.length) return mostrarError(err, 'Reparte el pago entre las facturas.');
+
+  const plantaId = estado.pmFacturas[0].planta_id;
+  const btn = $('#pm-guardar');
+  btn.disabled = true;
+  btn.textContent = 'Registrando…';
+
+  const { error } = await sb.rpc('fn_registrar_pago_multiple', {
+    p_cliente_id: clienteId,
+    p_planta_id: plantaId,
+    p_metodo: $('#pm-metodo').value,
+    p_monto_ves: monto,
+    p_aplicaciones: aplicaciones,
+    p_tasa: tasa,
+    p_referencia: $('#pm-referencia').value.trim() || null,
+    p_banco: $('#pm-banco').value.trim() || null,
+    p_origen: 'caja'
+  });
+
+  btn.disabled = false;
+  btn.textContent = 'Registrar pago';
+  if (error) return mostrarError(err, traducirError(error));
+
+  $('#dlg-pago-multiple').close();
+  toast('Pago registrado y repartido en ' + aplicaciones.length + ' factura(s).');
   cargarCobros();
 }
 
