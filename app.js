@@ -2488,23 +2488,59 @@ async function cargarPagos() {
   const totalVes = filas.reduce((a, p) => a + Number(p.monto_ves || 0), 0);
   const totalUsd = filas.reduce((a, p) => a + (Number(p.tasa_cambio) > 0 ? Number(p.monto_ves) / Number(p.tasa_cambio) : 0), 0);
 
+  // Qué facturas cubrió cada pago: en un abono de varios, la venta del pago
+  // viene vacía y el detalle está en las aplicaciones.
+  const { data: aplicaciones } = await sb.from('aplicacion_pago')
+    .select('pago_id, monto_usd, estado, cuenta:cuenta_id(venta:venta_id(numero_visible))')
+    .in('pago_id', filas.map(p => p.id));
+  const porPago = {};
+  (aplicaciones || []).forEach(a => {
+    if (a.estado !== 'activo') return;
+    (porPago[a.pago_id] = porPago[a.pago_id] || []).push(a);
+  });
+
+  const facturasDe = (p) => {
+    const aps = porPago[p.id] || [];
+    if (!aps.length) return p.venta ? escapar(p.venta.numero_visible || '') : '—';
+    return aps.map(a => {
+      const num = a.cuenta && a.cuenta.venta ? a.cuenta.venta.numero_visible : '—';
+      return `${escapar(num)} <small>($ ${fmtNum(a.monto_usd, 2)})</small>`;
+    }).join('<br>');
+  };
+
   cont.innerHTML = `
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Fecha</th><th>Venta</th><th>Cliente</th><th>Punto de cobro</th><th>Recaudador</th><th>Forma</th><th>Monto Bs</th><th>Monto $</th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Facturas</th><th>Cliente</th><th>Punto de cobro</th><th>Recaudador</th><th>Forma</th><th>Monto Bs</th><th>Monto $</th><th></th></tr></thead>
         <tbody>${filas.map(p => `<tr>
           <td data-label="Fecha">${fmtFechaCorta(p.fecha_negocio)}</td>
-          <td data-label="Venta">${escapar(p.venta ? (p.venta.numero_visible || '') : '—')}</td>
+          <td data-label="Facturas">${facturasDe(p)}</td>
           <td data-label="Cliente">${escapar(p.cliente ? p.cliente.nombre : '—')}</td>
           <td data-label="Punto de cobro">${p.punto ? escapar(p.punto.nombre) + ' (' + escapar(p.punto.codigo) + ')' : '<span class="badge neutral">Sin punto</span>'}</td>
           <td data-label="Recaudador">${escapar(p.recaudador ? p.recaudador.nombre : '—')}</td>
           <td data-label="Forma">${escapar(METODO_PAGO[p.metodo] || p.metodo || '—')}</td>
           <td data-label="Monto Bs">Bs ${fmtNum(p.monto_ves, 2)}</td>
           <td data-label="Monto $">$ ${fmtNum(Number(p.tasa_cambio) > 0 ? Number(p.monto_ves) / Number(p.tasa_cambio) : 0, 2)}</td>
+          <td>${estado.esAdmin ? `<button class="btn btn-sm btn-danger" data-anular-pago="${p.id}" data-monto="${p.monto_ves}">Anular</button>` : ''}</td>
         </tr>`).join('')}</tbody>
       </table>
     </div>
     <p class="hint" style="padding:12px 16px 16px">${filas.length} pago(s) listados, de todas las fechas · Bs ${fmtNum(totalVes, 2)} · $ ${fmtNum(totalUsd, 2)}. El reporte "Cobros por punto y recaudador" suma sólo el rango de fechas que elijas.</p>`;
+
+  cont.querySelectorAll('button[data-anular-pago]').forEach(b =>
+    b.addEventListener('click', () => anularPago(b.dataset.anularPago, b.dataset.monto)));
+}
+
+/* Anular un pago devuelve el saldo a las facturas que cubría y lo saca de la caja. */
+async function anularPago(pagoId, montoVes) {
+  const motivo = window.prompt('Motivo de la anulación del pago de Bs ' + fmtNum(montoVes, 2) + ' (mínimo 5 caracteres):', '');
+  if (motivo === null) return;
+  if (motivo.trim().length < 5) { toast('La anulación necesita un motivo.', 'err'); return; }
+  const { error } = await sb.rpc('fn_anular_pago', { p_pago_id: pagoId, p_motivo: motivo.trim() });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Pago anulado. Las facturas volvieron a quedar con su saldo.');
+  cargarPagos();
+  cargarCobros();
 }
 
 function engancharFiltrosPagos() {
