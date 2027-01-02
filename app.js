@@ -482,6 +482,8 @@ async function abrirAjusteTanque() {
   $('#aj-error').hidden = true;
   $('#aj-nivel').textContent = '';
   $('#aj-plantas').onchange = () => actualizarNivelAjuste();
+  $('#aj-guardar').onclick = guardarAjusteTanque;
+  $('#aj-cancelar').onclick = () => dlg.close();
   await actualizarNivelAjuste();
   dlg.showModal();
 }
