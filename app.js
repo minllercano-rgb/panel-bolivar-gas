@@ -459,11 +459,74 @@ function pintarPlantas() {
     </div>
     <div class="card" id="panel-puntos-cobro" style="margin-top:18px">
       <div class="skel">Cargando puntos de cobro…</div>
+    </div>
+    <div class="card" id="panel-parametros" style="margin-top:18px">
+      <div class="skel">Cargando parámetros…</div>
     </div>`;
   const btnAjuste = $('#btn-ajuste-tanque');
   if (btnAjuste) btnAjuste.addEventListener('click', abrirAjusteTanque);
   cargarPlantas();
   cargarPuntosCobro();
+  cargarParametros();
+}
+
+/* Los parámetros del sistema que se pueden tocar desde el panel.
+   La densidad del gas manda en los litros por calibre; el galón, en la lectura
+   del tanque y la cisterna. */
+async function cargarParametros() {
+  const cont = $('#panel-parametros');
+  if (!cont) return;
+  const claves = ['densidad_glp_kg_l', 'galon_litro', 'dias_credito_default'];
+  const { data, error } = await sb.from('parametro').select('clave, valor, unidad, descripcion').in('clave', claves);
+  if (error) {
+    cont.innerHTML = `<div class="empty">No se pudieron cargar los parámetros.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  const porClave = {};
+  (data || []).forEach(p => { porClave[p.clave] = p; });
+  const fila = (clave, etiqueta) => {
+    const p = porClave[clave];
+    if (!p) return '';
+    return `<div>
+        <label for="par-${clave}">${escapar(etiqueta)}${p.unidad ? ' (' + escapar(p.unidad) + ')' : ''}</label>
+        <input id="par-${clave}" data-clave="${clave}" type="number" step="0.000001" value="${Number(p.valor)}">
+        <p class="hint">${escapar(p.descripcion || '')}</p>
+      </div>`;
+  };
+  cont.innerHTML = `
+    <div style="padding:16px 18px">
+      <h2 style="margin:0 0 4px">Parámetros del sistema</h2>
+      <p class="hint" style="margin:0 0 14px">Sólo un administrador general los cambia. Cada cambio queda con la fecha.</p>
+      <div class="fila-doble">
+        ${fila('densidad_glp_kg_l', 'Densidad del gas')}
+        ${fila('galon_litro', 'Litros por galón')}
+      </div>
+      <div style="margin-top:12px">${fila('dias_credito_default', 'Días de crédito por defecto')}</div>
+      <div class="acciones" style="margin-top:14px">
+        <button class="btn btn-primary btn-sm" id="par-guardar">Guardar parámetros</button>
+      </div>
+      <p class="error" id="par-error" hidden></p>
+    </div>`;
+  $('#par-guardar').addEventListener('click', guardarParametros);
+}
+
+async function guardarParametros() {
+  const err = $('#par-error');
+  mostrarError(err, '');
+  const campos = [...document.querySelectorAll('#panel-parametros input[data-clave]')];
+  const btn = $('#par-guardar');
+  btn.disabled = true; btn.textContent = 'Guardando…';
+  const cambios = [];
+  for (const inp of campos) {
+    const valor = parseFloat(inp.value);
+    if (!(valor > 0)) { btn.disabled = false; btn.textContent = 'Guardar parámetros'; return mostrarError(err, 'Todos los valores tienen que ser mayores que cero.'); }
+    const { error } = await sb.rpc('fn_parametro_cambiar', { p_clave: inp.dataset.clave, p_valor: valor });
+    if (error) { btn.disabled = false; btn.textContent = 'Guardar parámetros'; return mostrarError(err, traducirError(error)); }
+    cambios.push(inp.dataset.clave);
+  }
+  btn.disabled = false; btn.textContent = 'Guardar parámetros';
+  toast('Parámetros guardados.');
+  cargarParametros();
 }
 
 /* Ajuste de inventario: una línea en el kardex con su motivo. Sirve para el
