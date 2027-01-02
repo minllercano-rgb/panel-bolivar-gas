@@ -894,6 +894,78 @@ async function cargarHistorialTarifas() {
 }
 
 
+/* Estado de cuenta del cliente: lo que debe, su límite, lo que ha comprado y
+   los cilindros que se llevó. Todo sale de las ventas, los pagos y las cuentas. */
+async function abrirEstadoCuenta(clienteId) {
+  const c = (estado.clientes || []).find(x => x.id === clienteId);
+  if (!c) return;
+  const dlg = $('#dlg-estado-cuenta');
+  if (!dlg) return;
+  $('#ec-titulo').textContent = 'Estado de cuenta · ' + c.nombre;
+  $('#ec-cuerpo').innerHTML = '<div class="skel">Cargando…</div>';
+  dlg.showModal();
+
+  const [{ data: cuentas }, { data: pagos }, { data: ventas }] = await Promise.all([
+    sb.from('cuenta_por_cobrar')
+      .select('saldo_usd, monto_usd, estado, fecha_emision, fecha_vencimiento, venta:venta_id(numero_visible)')
+      .eq('cliente_id', clienteId).order('fecha_emision', { ascending: false }).limit(100),
+    sb.from('pago')
+      .select('fecha, metodo, monto_ves, monto_usd_aplicado, estado, referencia')
+      .eq('cliente_id', clienteId).order('fecha', { ascending: false }).limit(100),
+    sb.from('venta')
+      .select('numero_visible, fecha_negocio, monto_usd, condicion_pago, estado, detalle:venta_detalle(litros, cantidad, calibre:calibre_id(nombre))')
+      .eq('cliente_id', clienteId).eq('estado', 'emitida').order('fecha_negocio', { ascending: false }).limit(100)
+  ]);
+
+  const abiertas = (cuentas || []).filter(x => Number(x.saldo_usd) > 0 && x.estado !== 'anulada');
+  const saldo = abiertas.reduce((a, x) => a + Number(x.saldo_usd), 0);
+  const limite = Number(c.limite_credito_usd || 0);
+  const disponible = limite > 0 ? limite - saldo : 0;
+
+  const cilindros = {};
+  (ventas || []).forEach(v => (v.detalle || []).forEach(d => {
+    const nombre = d.calibre ? d.calibre.nombre : 'Granel';
+    cilindros[nombre] = (cilindros[nombre] || 0) + Number(d.cantidad || 0);
+  }));
+  const cilTxt = Object.entries(cilindros).filter(([, n]) => n > 0)
+    .map(([k, n]) => `${fmtNum(n, 0)} de ${escapar(k)}`).join(' · ') || 'Sin cilindros registrados';
+
+  const filaCuenta = (x) => `<tr>
+      <td>${escapar(x.venta ? x.venta.numero_visible : '—')}</td>
+      <td>${fmtFechaCorta(x.fecha_emision)}</td>
+      <td>$ ${fmtNum(x.monto_usd, 2)}</td>
+      <td>$ ${fmtNum(x.saldo_usd, 2)}</td>
+      <td>${escapar(x.estado)}</td>
+    </tr>`;
+  const filaPago = (p) => `<tr>
+      <td>${fmtFechaCorta(p.fecha)}</td>
+      <td>${escapar(p.metodo)}</td>
+      <td>Bs ${fmtNum(p.monto_ves, 2)}</td>
+      <td>$ ${fmtNum(p.monto_usd_aplicado, 2)}</td>
+      <td>${escapar(p.estado)}</td>
+    </tr>`;
+
+  $('#ec-cuerpo').innerHTML = `
+    <div class="fila-doble">
+      <div><p class="hint" style="margin:0">Saldo pendiente</p><div class="tanque-nivel" style="font-size:26px">$ ${fmtNum(saldo, 2)}</div></div>
+      <div><p class="hint" style="margin:0">Límite de crédito</p><div class="tanque-nivel" style="font-size:26px">$ ${fmtNum(limite, 2)}</div>
+        ${limite > 0 ? `<p class="hint" style="margin:4px 0 0">Disponible $ ${fmtNum(disponible, 2)}</p>` : '<p class="hint" style="margin:4px 0 0">Sin crédito: sólo contado</p>'}</div>
+    </div>
+    <p class="hint" style="margin:12px 0 0">Cilindros que se ha llevado: ${cilTxt}</p>
+
+    <h3 style="margin:18px 0 6px">Facturas a crédito</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Factura</th><th>Fecha</th><th>Monto</th><th>Saldo</th><th>Estado</th></tr></thead>
+      <tbody>${(cuentas || []).map(filaCuenta).join('') || '<tr><td colspan="5">Sin facturas a crédito.</td></tr>'}</tbody>
+    </table></div>
+
+    <h3 style="margin:18px 0 6px">Pagos recibidos</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Fecha</th><th>Forma</th><th>Bolívares</th><th>USD aplicado</th><th>Estado</th></tr></thead>
+      <tbody>${(pagos || []).map(filaPago).join('') || '<tr><td colspan="5">Sin pagos registrados.</td></tr>'}</tbody>
+    </table></div>`;
+}
+
 /* ------------------------------------------------------------------ clientes */
 
 const SEGMENTO_ETIQUETA = { comunal: 'Comunal', comercial: 'Comercial', industrial: 'Industrial' };
@@ -1003,7 +1075,8 @@ function pintarTablaClientes(filtro) {
       ? `<div class="cell-mail">Retiene IVA ${fmtNum(c.retencion_iva_pct, 2)}%</div>`
       : '';
     const acciones = estado.puedeClientes
-      ? `<button class="btn btn-sm btn-outline" data-editar="${c.id}">Editar</button>
+      ? `<button class="btn btn-sm btn-outline" data-estado-cuenta="${c.id}">Estado de cuenta</button>
+         <button class="btn btn-sm btn-outline" data-editar="${c.id}">Editar</button>
          <button class="btn btn-sm ${c.activo ? 'btn-danger' : 'btn-outline'}" data-estado="${c.id}">${c.activo ? 'Desactivar' : 'Activar'}</button>`
       : '';
     return `<tr>
@@ -1029,6 +1102,8 @@ function pintarTablaClientes(filtro) {
     </div>
     <p class="hint" style="padding:12px 16px 16px">${lista.length} de ${estado.clientes.length} clientes.</p>`;
 
+  cont.querySelectorAll('button[data-estado-cuenta]').forEach(b =>
+    b.addEventListener('click', () => abrirEstadoCuenta(b.dataset.estadoCuenta)));
   cont.querySelectorAll('button[data-editar]').forEach(b =>
     b.addEventListener('click', () => {
       const c = estado.clientes.find(x => x.id === b.dataset.editar);
