@@ -2831,9 +2831,65 @@ function pintarCaja() {
     </div>
     ${avisoSinPerfil()}
     <div id="caja-plantas" class="grid-tanques"><div class="skel">Cargando caja…</div></div>
-    <div class="card" id="caja-general" style="margin-top:16px"></div>`;
+    <div class="card" id="caja-general" style="margin-top:16px"></div>
+    <div class="card" id="caja-devoluciones" style="margin-top:16px">
+      <div class="skel" style="padding:16px">Cargando devoluciones…</div>
+    </div>`;
 
-  $('#caja-fecha').addEventListener('change', cargarCaja);
+  $('#caja-fecha').addEventListener('change', () => { cargarCaja(); cargarDevolucionesDia(); });
+  cargarCaja();
+  cargarDevolucionesDia();
+}
+
+/* Devoluciones del día: las de efectivo restan del esperado de la caja, así que
+   se ven acá y se pueden anular con su motivo. */
+async function cargarDevolucionesDia() {
+  const cont = $('#caja-devoluciones');
+  if (!cont) return;
+  const fecha = ($('#caja-fecha') && $('#caja-fecha').value) || hoyISO();
+  const { data, error } = await sb.from('devolucion')
+    .select('id, monto_ves, monto_usd, metodo, motivo, estado, fecha, punto:punto_cobro_id(nombre, codigo), venta:venta_id(numero_visible), cliente:cliente_id(nombre)')
+    .eq('fecha_negocio', fecha)
+    .order('fecha', { ascending: false });
+
+  if (error) {
+    cont.innerHTML = `<div class="empty" style="padding:16px">No se pudieron cargar las devoluciones.<br><small>${traducirError(error)}</small></div>`;
+    return;
+  }
+  const filas = data || [];
+  const efectivo = filas.filter(d => d.estado === 'activo' && d.metodo === 'efectivo')
+    .reduce((a, d) => a + Number(d.monto_ves || 0), 0);
+
+  cont.innerHTML = `
+    <div style="padding:16px 18px">
+      <h2 style="margin:0 0 4px">Devoluciones del día</h2>
+      <p class="hint" style="margin:0 0 12px">Las de efectivo restan del esperado de la caja: Bs ${fmtNum(efectivo, 2)}. Las de banco no tocan la caja.</p>
+      ${filas.length ? `<div class="table-wrap"><table>
+        <thead><tr><th>Factura</th><th>Cliente</th><th>Motivo</th><th>Forma</th><th>Monto Bs</th><th>Estado</th><th></th></tr></thead>
+        <tbody>${filas.map(d => `<tr>
+          <td data-label="Factura">${escapar(d.venta ? d.venta.numero_visible : '—')}</td>
+          <td data-label="Cliente">${escapar(d.cliente ? d.cliente.nombre : '—')}</td>
+          <td data-label="Motivo">${escapar(d.motivo || '—')}</td>
+          <td data-label="Forma">${d.metodo === 'efectivo' ? 'Efectivo' : 'Banco'}</td>
+          <td data-label="Monto">Bs ${fmtNum(d.monto_ves, 2)}</td>
+          <td data-label="Estado"><span class="badge ${d.estado === 'activo' ? '' : 'off'}">${d.estado === 'activo' ? 'Activa' : 'Anulada'}</span></td>
+          <td>${d.estado === 'activo' && estado.esAdmin ? `<button class="btn btn-sm btn-danger" data-anular-devolucion="${d.id}" data-monto="${d.monto_ves}">Anular</button>` : ''}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : '<div class="empty">No hay devoluciones ese día.</div>'}
+    </div>`;
+
+  cont.querySelectorAll('button[data-anular-devolucion]').forEach(b =>
+    b.addEventListener('click', () => anularDevolucion(b.dataset.anularDevolucion, b.dataset.monto)));
+}
+
+async function anularDevolucion(id, montoVes) {
+  const motivo = window.prompt('Motivo de la anulación de la devolución de Bs ' + fmtNum(montoVes, 2) + ' (mínimo 5 caracteres):', '');
+  if (motivo === null) return;
+  if (motivo.trim().length < 5) { toast('La anulación necesita un motivo.', 'err'); return; }
+  const { error } = await sb.rpc('fn_anular_devolucion', { p_devolucion_id: id, p_motivo: motivo.trim() });
+  if (error) { toast(traducirError(error), 'err'); return; }
+  toast('Devolución anulada: deja de restar en la caja.');
+  cargarDevolucionesDia();
   cargarCaja();
 }
 
