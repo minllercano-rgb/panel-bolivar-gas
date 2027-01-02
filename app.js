@@ -5004,7 +5004,7 @@ async function cargarFlota() {
 
   const filasP = (prestadores || []).map(p => `<tr>
       <td data-label="Proveedor">${escapar(p.nombre)}</td>
-      <td data-label="Tipo">${p.tipo === 'propio' ? 'Flota propia' : 'Tercero'}</td>
+      <td data-label="Tipo">${p.tipo === 'propio' ? 'Flota propia' : 'Externo'}</td>
       <td data-label="Camiones">${(camiones || []).filter(c => c.prestador && c.prestador.nombre === p.nombre).length}</td>
       <td data-label="Estado"><span class="badge ${p.activo ? '' : 'off'}">${p.activo ? 'Activo' : 'Inactivo'}</span></td>
     </tr>`).join('');
@@ -5034,7 +5034,7 @@ async function abrirModalPrestador() {
   const dlg = $('#dlg-prestador');
   if (!dlg) return;
   $('#pre-nombre').value = '';
-  $('#pre-tipo').value = 'tercero';
+  $('#pre-tipo').value = 'externo';
   $('#pre-error').hidden = true;
   $('#pre-guardar').onclick = guardarPrestador;
   $('#pre-cancelar').onclick = () => dlg.close();
