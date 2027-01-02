@@ -2848,7 +2848,7 @@ async function cargarDevolucionesDia() {
   if (!cont) return;
   const fecha = ($('#caja-fecha') && $('#caja-fecha').value) || hoyISO();
   const { data, error } = await sb.from('devolucion')
-    .select('id, monto_ves, monto_usd, metodo, motivo, estado, fecha, punto:punto_cobro_id(nombre, codigo), venta:venta_id(numero_visible), cliente:cliente_id(nombre)')
+    .select('id, monto_ves, monto_usd, metodo, motivo, estado, fecha, punto:punto_cobro_id(nombre, codigo), venta:venta_id(numero_visible, cliente:cliente_id(nombre))')
     .eq('fecha_negocio', fecha)
     .order('fecha', { ascending: false });
 
@@ -2868,7 +2868,7 @@ async function cargarDevolucionesDia() {
         <thead><tr><th>Factura</th><th>Cliente</th><th>Motivo</th><th>Forma</th><th>Monto Bs</th><th>Estado</th><th></th></tr></thead>
         <tbody>${filas.map(d => `<tr>
           <td data-label="Factura">${escapar(d.venta ? d.venta.numero_visible : '—')}</td>
-          <td data-label="Cliente">${escapar(d.cliente ? d.cliente.nombre : '—')}</td>
+          <td data-label="Cliente">${escapar(d.venta && d.venta.cliente ? d.venta.cliente.nombre : '—')}</td>
           <td data-label="Motivo">${escapar(d.motivo || '—')}</td>
           <td data-label="Forma">${d.metodo === 'efectivo' ? 'Efectivo' : 'Banco'}</td>
           <td data-label="Monto">Bs ${fmtNum(d.monto_ves, 2)}</td>
